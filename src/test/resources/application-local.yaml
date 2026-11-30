@@ -1,0 +1,5 @@
+# bootTestRun으로 앱을 직접 띄울 때만 켜는 프로필. 만료 작업을 다시 켠다.
+# 프로필 파일은 프로필 없는 파일(config/application.yaml 포함)보다 우선한다.
+reservation:
+  expiration:
+    enabled: true

@@ -1,0 +1,21 @@
+spring:
+  application:
+    name: train-reservation-spring
+  jpa:
+    hibernate:
+      # 스키마는 Flyway가 만든다. JPA는 엔티티와 맞는지 검증만 한다.
+      ddl-auto: validate
+    # PG 호출 동안 커넥션을 붙잡지 않게 요청 단위 EntityManager를 끈다(명세 9절).
+    open-in-view: false
+  jackson:
+    deserialization:
+      # 명세 16절: 소수 수량을 정수로 바꿔 받지 않고 잘못된 수량으로 거절한다. Jackson 기본값은 소수점 아래를 버린다.
+      accept-float-as-int: false
+
+# 명세 13절의 예시값
+reservation:
+  hold-duration: 5m
+  user-seat-limit: 4
+  expiration:
+    enabled: true
+    interval: 10s

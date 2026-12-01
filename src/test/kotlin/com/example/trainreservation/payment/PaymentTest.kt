@@ -130,6 +130,66 @@ class PaymentTest {
 		assertEquals(HoldStatus.ACTIVE, reload(hold).status)
 	}
 
+	// 아래 셋은 실험 3 문서 3절의 순서 실행 상황이다. 결제의 세 단계를 따로 불러 단계 사이에 시계와 응답을 끼운다.
+
+	@Test
+	fun `H7 12절 확정 실패를 확인했는데 판정 시각이 만료 후다 - 만료 처리하고 좌석을 반환한다`() {
+		val train = newTrain()
+		val hold = createHold(train)
+		clock.now = Instant.parse("2026-12-01T10:01:00Z")
+		val started = assertIs<PaymentBegin.Started>(payments.begin(user, hold.id!!, "pay-1"))
+		fake.nextOutcome = FakeOutcome.DECLINE
+		val response = payments.requestPg(started)
+		// 만료 시각(10:05)과 같은 경계값은 전이 함수 테스트가 맡는다. 여기서 보는 것은 묶음 저장이다.
+		clock.now = Instant.parse("2026-12-01T10:06:00Z")
+
+		val result = payments.applyResult(started, response)
+
+		assertEquals(PaymentOutcome.Failed, result)
+		assertEquals(HoldStatus.EXPIRED, reload(hold).status)
+		assertEquals(PaymentAttemptStatus.FAILED, attempts.findById(started.attemptId).orElseThrow().status)
+		assertEquals(10, availableSeats(train))
+	}
+
+	@Test
+	fun `12절 이전 결제 시도의 응답이 늦게 도착한다 - 시도 ID가 현재 시도와 달라 선점에 반영하지 않는다`() {
+		val train = newTrain()
+		val hold = createHold(train)
+		val first = assertIs<PaymentBegin.Started>(payments.begin(user, hold.id!!, "pay-1"))
+		fake.nextOutcome = FakeOutcome.DECLINE
+		val firstResponse = payments.requestPg(first)
+		assertEquals(PaymentOutcome.Failed, payments.applyResult(first, firstResponse))
+		val second = assertIs<PaymentBegin.Started>(payments.begin(user, hold.id!!, "pay-2"))
+
+		// 이전 시도가 FAILED가 되는 길은 거절 응답뿐이므로, 늦게 오는 응답은 같은 거절이다(실험 3 문서 5절).
+		payments.applyResult(first, firstResponse)
+
+		val reloaded = reload(hold)
+		assertEquals(HoldStatus.PAYING, reloaded.status)
+		assertEquals(second.attemptId, reloaded.currentAttemptId)
+		assertEquals(PaymentAttemptStatus.PENDING, attempts.findById(second.attemptId).orElseThrow().status)
+		assertEquals(PaymentAttemptStatus.FAILED, attempts.findById(first.attemptId).orElseThrow().status)
+		assertEquals(8, availableSeats(train))
+	}
+
+	@Test
+	fun `12절 결과 반영이 중복 실행된다 - 두 번째 실행은 효과가 없다`() {
+		val train = newTrain()
+		val hold = createHold(train)
+		val started = assertIs<PaymentBegin.Started>(payments.begin(user, hold.id!!, "pay-1"))
+		val response = payments.requestPg(started)
+		assertEquals(PaymentOutcome.Confirmed, payments.applyResult(started, response))
+
+		val second = payments.applyResult(started, response)
+
+		assertEquals(PaymentOutcome.Confirmed, second)
+		assertEquals(HoldStatus.CONFIRMED, reload(hold).status)
+		assertEquals(PaymentAttemptStatus.SUCCEEDED, attempts.findById(started.attemptId).orElseThrow().status)
+		assertNotNull(reservations.findByHoldId(hold.id!!))
+		assertEquals(8, availableSeats(train))
+		assertEquals(1, fake.approvalCount(started.attemptId))
+	}
+
 	private fun newTrain(): Train = trains.save(Train(totalSeats = 10, availableSeats = 10, unitPrice = 50_000))
 
 	private fun createHold(train: Train): Hold {

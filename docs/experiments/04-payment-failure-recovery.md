@@ -146,7 +146,47 @@ PG 장애와 프로세스 재시작 뒤에도 기록을 잃지 않고 수렴하�
 
 ## 7. 결과
 
-(실험하면서 채운다)
+### 작업 5-1: 복구 작업
+
+| 상황 | 구현 | 기준 커밋 | 결과 | 실패 모양 |
+|---|---|---|---|---|
+| PG 호출 전 중단 | 빈 복구 작업(`run()`이 0) | `836a328` | 실패 | "기준 − 1초" 단계는 통과, "기준" 단계 뒤 선점 `PAYING`(기대 `CONFIRMED`) |
+| 승인 뒤 반영 전 중단 | 빈 복구 작업 | `836a328` | 실패 | 선점 `PAYING`(기대 `CONFIRMED`) |
+| 같은 PG 멱등 키에 다른 내용 | 빈 복구 작업 | `836a328` | 실패 | 시도 `PENDING`(기대 `UNKNOWN`) |
+| 같은 PG 멱등 키에 다른 내용 | 요청 오류를 거절로 반영 | `c1fd962`에서 만든 임시 브랜치 | 실패 | 시도 `FAILED`(기대 `UNKNOWN`). 나머지 두 테스트는 통과 |
+| PG 호출 전 중단 | 대상 조회의 만든 시각 조건 삭제 | `c1fd962`에서 만든 임시 브랜치 | 실패 | "기준 − 1초" 복구의 반환값 1(기대 0). 나머지 두 테스트는 통과 |
+| 세 상황 | 복구 작업 구현 | `c1fd962` | 통과 | |
+
+- 요청 오류의 오류 로그는 테스트하지 않는다(4절). 같은 PG 멱등 키 테스트의 출력에 한 줄 남은 것을 눈으로 확인했다.
+
+diff(요청 오류를 거절로 반영):
+
+```diff
+ 	PgResponse.RequestError -> {
+ 		// 명세 11절: 요청 오류는 확정 실패로 반영하지 않고 오류 로그를 남긴다.
+ 		log.error("모의 PG가 요청 오류로 응답했다. 결과 불명으로 다룬다")
+-		PaymentResult.INDETERMINATE
++		PaymentResult.DECLINED
+ 	}
+```
+
+diff(만든 시각 조건 삭제):
+
+```diff
+-		where (a.status = :pending and a.createdAt <= :pendingBefore) or a.status = :unknown
++		where (a.status = :pending and (a.createdAt <= :pendingBefore or a.createdAt is not null)) or a.status = :unknown
+```
+
+- 조건을 그냥 지우면 쿼리가 매개변수를 쓰지 않게 되어 PostgreSQL이 매개변수 타입을 정하지 못하고 오류가 난다(첫 시도에서 `:pendingBefore is not null`로 바꿔 세 테스트 모두 이 오류로 실패). 그래서 매개변수를 남긴 채 조건이 항상 참이 되게 바꿨다.
+
+### 빌드 시간
+
+| 항목 | 값 |
+|---|---|
+| 작업 5-1 전 `./gradlew test --rerun-tasks` | 32초, 34초(`9e8cdab`) |
+| 작업 5-1 후 `./gradlew test --rerun-tasks` | 29초, 30초(`c1fd962`) |
+
+- 각 커밋에서 두 번 연달아 쟀다. 데몬이 처음 뜬 첫 실행(53초)은 뺐다. 테스트 셋을 더했는데 더 짧게 나와, 이 차이는 측정의 흔들림 안에 있다고 본다.
 
 ## 8. 해석과 후속
 

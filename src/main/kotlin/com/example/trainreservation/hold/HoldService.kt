@@ -1,20 +1,10 @@
 package com.example.trainreservation.hold
 
 import org.hibernate.exception.ConstraintViolationException
-import org.springframework.boot.context.properties.ConfigurationProperties
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
-import java.time.Duration
-
-// 명세 13절의 예시값이다. 실험하면서 바꿀 수 있게 설정으로 뺀다.
-@ConfigurationProperties("reservation")
-data class ReservationProperties(
-	val holdDuration: Duration,
-	val userSeatLimit: Int,
-	val pendingRecoveryThreshold: Duration,
-)
 
 sealed interface HoldCreation {
 	data class Created(val hold: Hold) : HoldCreation

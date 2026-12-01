@@ -29,7 +29,7 @@ class RecoveryJob(
 			// 명세 9절: 저장된 키와 금액을 그대로 보낸다. 다시 계산하지 않는다.
 			val response = gateway.pay(attempt.id!!, attempt.pgIdempotencyKey, attempt.amount)
 			// 명세 8절: 반영은 결제 시작의 결과 반영과 같은 경로다. 조회 뒤 이미 확정됐으면 현재 상태를 보고 바꾸지 않는다.
-			transactions.applyResult(attempt.holdId, attempt.id!!, resultOf(response))
+			transactions.applyResult(attempt.holdId, attempt.id!!, resultOf(response, attempt.id!!))
 		}
 		return targets.size
 	}

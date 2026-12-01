@@ -54,19 +54,19 @@ class PaymentService(
 
 	// 3단계: 결과 반영
 	fun applyResult(started: PaymentBegin.Started, response: PgResponse): PaymentOutcome =
-		transactions.applyResult(started.holdId, started.attemptId, resultOf(response))
+		transactions.applyResult(started.holdId, started.attemptId, resultOf(response, started.attemptId))
 }
 
-private val log = LoggerFactory.getLogger("com.example.trainreservation.payment.PgResponse")
+private val log = LoggerFactory.getLogger(PaymentService::class.java)
 
 // 명세 1절 결과 불명, 11절 요청 오류의 처리: 승인과 거절 말고는 모두 결과 불명으로 다룬다.
 // 결제 시작과 복구 작업이 같은 변환을 쓰려고 최상위 함수로 둔다.
-fun resultOf(response: PgResponse): PaymentResult = when (response) {
+fun resultOf(response: PgResponse, attemptId: Long): PaymentResult = when (response) {
 	PgResponse.Approved -> PaymentResult.APPROVED
 	PgResponse.Declined -> PaymentResult.DECLINED
 	PgResponse.RequestError -> {
-		// 명세 11절: 요청 오류는 확정 실패로 반영하지 않고 오류 로그를 남긴다.
-		log.error("모의 PG가 요청 오류로 응답했다. 결과 불명으로 다룬다")
+		// 명세 11절: 요청 오류는 확정 실패로 반영하지 않고 오류 로그를 남긴다. 저절로 수렴하지 않아 사람이 찾을 수 있게 시도 ID를 남긴다.
+		log.error("모의 PG가 요청 오류로 응답했다. 결과 불명으로 다룬다. 결제 시도 {}", attemptId)
 		PaymentResult.INDETERMINATE
 	}
 	PgResponse.Processing, PgResponse.NoResponse -> PaymentResult.INDETERMINATE

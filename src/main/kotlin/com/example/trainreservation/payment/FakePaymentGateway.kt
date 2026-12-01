@@ -6,10 +6,11 @@ import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.TransactionDefinition
 import org.springframework.transaction.support.TransactionTemplate
 
-// 테스트가 정상 응답 종류(승인, 거절)를 고르는 수단이다. 장애 주입(M7~M10)과는 별개다.
+// 명세 11절: 테스트가 정하는 두 설정이다(실험 4 문서 3절). 둘 다 메모리의 전역 값이고 바꿀 때까지 적용된다.
+// 결과: 새 키를 어떻게 끝낼지. 처리 중(M10)이면 끝내지 않는다. 이미 있는 키에는 쓰지 않는다.
 enum class FakeOutcome { APPROVE, DECLINE, PROCESSING }
 
-// 작업 5-2 실패 확인용: 아직 pay가 읽지 않는다.
+// 장애: 키가 이미 있어도 모든 호출에 적용한다. 도달 못함(M9), 응답 유실(M8). M7은 주입하지 않는다(명세 14절).
 enum class FakeFailure { NONE, UNREACHABLE, RESPONSE_LOST }
 
 @Component
@@ -31,6 +32,14 @@ class FakePaymentGateway(
 	}
 
 	override fun pay(attemptId: Long, idempotencyKey: String, amount: Long): PgResponse {
+		// M9: 요청이 PG에 도달하지 못했다. DB를 건드리지 않는다.
+		if (failure == FakeFailure.UNREACHABLE) return PgResponse.NoResponse
+		val response = process(attemptId, idempotencyKey, amount)
+		// M8: 평소대로 처리했지만 응답이 도착하지 않았다.
+		return if (failure == FakeFailure.RESPONSE_LOST) PgResponse.NoResponse else response
+	}
+
+	private fun process(attemptId: Long, idempotencyKey: String, amount: Long): PgResponse {
 		// 명세 11절 M3: 키를 먼저 넣어 커밋한다. 같은 키를 동시에 넣으면 하나만 들어가고 나머지는 기존 행으로 응답한다.
 		// 조회 후 넣는 방식은 동시 요청에서 키 중복 오류가 났다(작업 2-4a 기록).
 		val inserted = ownTransaction.execute {
@@ -47,10 +56,14 @@ class FakePaymentGateway(
 			val existing = find(idempotencyKey) ?: error("모의 PG 키 ${idempotencyKey}가 없다")
 			return respondToExisting(existing, attemptId, amount)
 		}
-		return complete(idempotencyKey)
+		return decideNew(idempotencyKey)
 	}
 
-	fun complete(idempotencyKey: String, approved: Boolean): Unit = TODO("작업 5-2에서 구현")
+	// 명세 11절 테스트용 확인 수단: 처리 중인 요청을 승인 또는 거절로 끝낸다. 가짜 구현에는 스스로 끝내는 주체가 없다.
+	fun complete(idempotencyKey: String, approved: Boolean) {
+		// 잘못 쓴 것을 조용히 넘기지 않는다.
+		check(settle(idempotencyKey, approved) == 1) { "모의 PG 키 ${idempotencyKey}는 처리 중이 아니다" }
+	}
 
 	fun approvalCount(attemptId: Long): Int =
 		jdbc.queryForObject(
@@ -58,9 +71,22 @@ class FakePaymentGateway(
 			Int::class.java, attemptId,
 		)!!
 
-	private fun complete(idempotencyKey: String): PgResponse {
-		val approved = nextOutcome == FakeOutcome.APPROVE
-		ownTransaction.executeWithoutResult {
+	// 새 키의 결과를 정한다. 처리 중이면 둘째 트랜잭션을 실행하지 않는다(M10).
+	private fun decideNew(idempotencyKey: String): PgResponse = when (nextOutcome) {
+		FakeOutcome.APPROVE -> {
+			settle(idempotencyKey, approved = true)
+			PgResponse.Approved
+		}
+		FakeOutcome.DECLINE -> {
+			settle(idempotencyKey, approved = false)
+			PgResponse.Declined
+		}
+		FakeOutcome.PROCESSING -> PgResponse.Processing
+	}
+
+	// 둘째 트랜잭션: 처리 중인 행을 승인 또는 거절로 끝낸다. 갱신한 행 수를 돌려준다.
+	private fun settle(idempotencyKey: String, approved: Boolean): Int =
+		ownTransaction.execute {
 			jdbc.update(
 				"""
 				update mock_pg.payment
@@ -69,9 +95,7 @@ class FakePaymentGateway(
 				""",
 				if (approved) "APPROVED" else "DECLINED", if (approved) 1 else 0, idempotencyKey,
 			)
-		}
-		return if (approved) PgResponse.Approved else PgResponse.Declined
-	}
+		}!!
 
 	// 명세 11절 M1, M2, M4, M5: 이미 있는 키에는 저장된 행으로만 응답한다. 결과를 새로 정하지 않는다.
 	private fun respondToExisting(row: StoredPayment, attemptId: Long, amount: Long): PgResponse {

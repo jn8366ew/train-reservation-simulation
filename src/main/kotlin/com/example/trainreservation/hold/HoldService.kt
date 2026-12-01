@@ -13,6 +13,7 @@ import java.time.Duration
 data class ReservationProperties(
 	val holdDuration: Duration,
 	val userSeatLimit: Int,
+	val pendingRecoveryThreshold: Duration,
 )
 
 sealed interface HoldCreation {

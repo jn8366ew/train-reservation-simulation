@@ -20,6 +20,7 @@ spring:
 reservation:
   hold-duration: 5m
   user-seat-limit: 4
+  pending-recovery-threshold: 90s
   expiration:
     enabled: true
     interval: 10s

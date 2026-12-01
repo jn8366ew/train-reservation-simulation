@@ -1,6 +1,6 @@
 # 실험 3. 결제와 만료의 경합
 
-- 상태: 실험 전
+- 상태: 실험 중(동시 실행 상황 완료, 순서 실행 상황은 작업 4-2)
 - 날짜: 2026-12-01
 - 기준: [ADR 0001](../adr/0001-project-scope.md)의 실험 3, [명세](../spec/reservation-core.md) 12절 "결제와 만료의 경합"
 
@@ -105,10 +105,75 @@
 
 ## 6. 결과
 
-(실험하면서 채운다)
+### 동시 실행 상황
+
+| 상황 | 구현 | 기준 커밋 | 실패 | 실패 모양 |
+|---|---|---|---|---|
+| 결제 시작 동시(다른 키) | `begin` 락 없음 | `4ce3998`에서 만든 임시 브랜치(커밋 1) | 20/20 | 20회 모두 `Started` 8건, 미확정 시도 8건. I4 위반 |
+| 결제·만료 경합 | `begin`, `expire` 락 없음 | 같은 임시 브랜치(커밋 2) | 19/20 | 두 쪽 모두 성공(`Started`, 만료 1건). 선점 `PAYING`인데 좌석 반환 17회(I1 위반), 선점 `EXPIRED`인데 `PENDING` 시도가 남음 2회(I4 위반) |
+| 같은 키 결제 시작 동시 | 기존 시도 조회를 락 앞으로 | `4ce3998`에서 만든 임시 브랜치 | 20/20 | 20회 모두 `Confirmed` 1건, `Rejected(NOT_PAYABLE)` 7건, 예외 0건. 공용 검사는 통과(DB 상태는 정상이고 응답만 틀림) |
+| 세 상황 | 보호 장치 있음 | `4ce3998` | 0/20 | |
+
+- 경합에서 통과한 1회(1회차)는 "결제가 이김" 결과였다. 락이 없어도 두 트랜잭션이 겹치지 않은 반복이다.
+- 같은 키의 실패 모양은 실험 2의 선점 생성에서 났던 것과 같다(락 전 조회가 서로를 보지 못하고 늦게 락을 얻은 요청이 상태 검사에서 거절된다).
+
+보호 장치가 있는 경합의 결과별 횟수(20회):
+
+| 결제가 이김 | 만료가 이김 |
+|---|---|
+| 20 | 0 |
+
+diff(락 없음, 커밋 1은 `PaymentTransactions` 한 줄, 커밋 2는 `HoldService` 한 줄을 더함):
+
+```diff
+ 	fun begin(userId: String, holdId: Long, requestKey: String): PaymentBegin {
+-		val hold = holds.findByIdForUpdate(holdId) ?: return PaymentBegin.Rejected(PaymentRejection.HOLD_NOT_FOUND)
++		val hold = holds.findById(holdId).orElse(null) ?: return PaymentBegin.Rejected(PaymentRejection.HOLD_NOT_FOUND)
+```
+
+```diff
+ 	fun expire(holdId: Long): Boolean {
+-		val hold = holds.findByIdForUpdate(holdId) ?: return false
++		val hold = holds.findById(holdId).orElse(null) ?: return false
+```
+
+diff(기존 시도 조회를 락 앞으로):
+
+```diff
+ 	fun begin(userId: String, holdId: Long, requestKey: String): PaymentBegin {
++		// 명세 5절: 같은 (선점, 요청 키)면 새 시도를 만들지 않고 PG도 부르지 않는다.
++		attempts.findByHoldIdAndRequestKey(holdId, requestKey)?.let { return PaymentBegin.Existing(outcomeOf(it.status)) }
++
+ 		val hold = holds.findByIdForUpdate(holdId) ?: return PaymentBegin.Rejected(PaymentRejection.HOLD_NOT_FOUND)
+ 		// 명세 4절: 소유자가 아닌 사용자의 결제 시작은 거절한다. decide에는 소유자가 없어 여기서 막는다.
+ 		if (hold.userId != userId) return PaymentBegin.Rejected(PaymentRejection.NOT_OWNER)
+ 
+-		// 명세 5절: 같은 (선점, 요청 키)면 새 시도를 만들지 않고 PG도 부르지 않는다.
+-		attempts.findByHoldIdAndRequestKey(holdId, requestKey)?.let { return PaymentBegin.Existing(outcomeOf(it.status)) }
+-
+```
+
+실패를 센 방법:
+
+- 반복마다 테이블을 비웠으므로 각 반복의 판정은 독립이다. 자기 단언이 실패한 반복을 셌고, 공용 검사의 위반은 같은 반복의 억제된 예외(Suppressed)로 함께 확인했다.
+- 실패를 기록한 실행은 대상 테스트만 돌렸다(`--tests`).
+- 결과별 횟수는 테스트 결과 파일(`build/test-results`)의 출력 줄을 세었다.
+
+### 빌드 시간
+
+| 항목 | 값 |
+|---|---|
+| 테스트 추가 전 `./gradlew test --rerun-tasks` | 28초, 27초(`befa3a7`) |
+| 테스트 추가 후 `./gradlew test --rerun-tasks` | 29초, 29초(`4ce3998`) |
+
+- 두 커밋을 번갈아 두 번씩 쟀다.
 
 ## 7. 해석과 후속
 
-(실험하면서 채운다)
+- 답(동시 실행 상황): 선점 행 락이 있으면 결제 시작과 만료 작업이 겹쳐도 결과는 둘 가운데 하나로 정해지고, 서로 다른 요청 키의 결제 시작도 한 건만 성공한다(각 20/20). 락을 빼면 19/20, 20/20이 실패하고 공용 검사 I1, I4가 잡는다.
+- 경합의 결제·만료 실패 2회는 4단계 준비에서 더한 I4의 종료 상태 조건이 잡았다. 그 조건이 없었다면 이 2회는 자기 단언으로만 잡혔다.
+- 같은 요청 키: 기존 시도 조회를 락 앞으로 옮기면 20회 모두 7건이 거절된다. DB 상태는 정상이라 공용 검사로는 드러나지 않고, "`Rejected` 0건" 단언만 잡는다.
+- 보호 장치가 있는 경합에서는 20회 모두 결제가 이겼다. 만료 작업이 선점 락을 먼저 얻는 순서는 이 실행에서 실행되지 않았다. 만료 작업은 후보 조회를 먼저 하므로 락에 늦게 도착하는 것으로 보인다(추론). 락이 없는 실행에서 만료 작업이 19회 선점을 후보로 찾았으므로, 보호 장치가 있는 실행에서도 후보 조회는 대개 결제의 커밋보다 먼저였고 락 뒤 상태 확인에서 `PAYING`을 보고 물러났을 것이다. 이 실행은 만료 작업의 반환값을 기록하지 않아 확인하지 못했다.
+- `UNKNOWN`을 저장하는 경로(P4)와 거기서 확정되는 경로(P5, P6)는 4단계의 통합 테스트가 실행하지 않는다. 5단계의 응답 유실 상황이 처음 실행한다.
 
 - `UNKNOWN`을 저장하는 경로(P4)와 거기서 확정되는 경로(P5, P6)는 4단계의 통합 테스트가 실행하지 않는다. 5단계의 응답 유실 상황이 처음 실행한다.

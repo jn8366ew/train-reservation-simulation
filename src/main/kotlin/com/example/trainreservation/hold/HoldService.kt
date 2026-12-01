@@ -1,7 +1,8 @@
 package com.example.trainreservation.hold
 
-import com.example.trainreservation.train.TrainRepository
+import org.hibernate.exception.ConstraintViolationException
 import org.springframework.boot.context.properties.ConfigurationProperties
+import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
@@ -44,42 +45,24 @@ enum class HoldRejection {
 
 @Service
 class HoldService(
-	private val trains: TrainRepository,
+	private val transactions: HoldTransactions,
 	private val holds: HoldRepository,
 	private val clock: Clock,
-	private val properties: ReservationProperties,
 	private val writer: TransitionWriter,
 ) {
 
-	@Transactional
-	fun create(userId: String, trainId: Long, seats: Int, requestKey: String): HoldCreation {
-		if (seats <= 0) return HoldCreation.Rejected(HoldRejection.INVALID_SEATS)
-
-		// 명세 5절: 같은 사용자와 요청 키면 열차와 수량을 비교한다.
-		val existing = holds.findByUserIdAndRequestKey(userId, requestKey)
-		if (existing != null) {
-			return if (existing.trainId == trainId && existing.seats == seats) HoldCreation.Existing(existing)
-			else HoldCreation.Rejected(HoldRejection.REQUEST_KEY_CONFLICT)
+	// 트랜잭션을 걸지 않는다. 이유는 둘이다.
+	// 1. 같은 요청 키의 동시 요청은 저장에서 고유 제약 위반이 된다. PostgreSQL은 위반이 난 트랜잭션에서 더 이상 조회를 받지 않으므로
+	//    다시 조회는 그 트랜잭션이 끝난 뒤 새 트랜잭션에서 해야 한다.
+	// 2. 검사에서 거절할 때 HoldTransactions.create는 롤백만 표시하고 정상 반환한다. 바깥에 트랜잭션이 또 있으면
+	//    바깥이 커밋할 때 UnexpectedRollbackException이 난다.
+	fun create(userId: String, trainId: Long, seats: Int, requestKey: String): HoldCreation =
+		try {
+			transactions.create(userId, trainId, seats, requestKey)
+		} catch (e: DataIntegrityViolationException) {
+			if (!isRequestKeyViolation(e)) throw e
+			transactions.findExisting(userId, trainId, seats, requestKey)
 		}
-
-		// 명세 8절: 락을 얻은 뒤에 사용자 보유 합계와 잔여 수량을 읽는다. 락 전에 읽은 값은 쓰지 않는다.
-		val train = trains.findByIdForUpdate(trainId)
-			?: return HoldCreation.Rejected(HoldRejection.TRAIN_NOT_FOUND)
-		val owned = holds.sumSeats(userId, trainId, SEAT_OWNING_STATUSES)
-		if (owned + seats > properties.userSeatLimit) return HoldCreation.Rejected(HoldRejection.USER_LIMIT_EXCEEDED)
-		if (train.availableSeats < seats) return HoldCreation.Rejected(HoldRejection.NOT_ENOUGH_SEATS)
-
-		train.availableSeats -= seats
-		val hold = Hold(
-			trainId = trainId,
-			userId = userId,
-			seats = seats,
-			status = HoldStatus.ACTIVE,
-			expiresAt = clock.instant().plus(properties.holdDuration),
-			requestKey = requestKey,
-		)
-		return HoldCreation.Created(holds.save(hold))
-	}
 
 	@Transactional
 	fun cancel(userId: String, holdId: Long): HoldCancellation {
@@ -117,9 +100,13 @@ class HoldService(
 		val snapshot = HoldSnapshot(hold.status, hold.expiresAt, hold.currentAttemptId, currentAttemptStatus = null)
 		return decide(snapshot, event, clock.instant())
 	}
-
-	private companion object {
-		// 명세 I2: 한도에 드는 것은 ACTIVE, PAYING, CONFIRMED 선점이다.
-		val SEAT_OWNING_STATUSES = listOf(HoldStatus.ACTIVE, HoldStatus.PAYING, HoldStatus.CONFIRMED)
-	}
 }
+
+// V1 마이그레이션의 unique (user_id, request_key)에 PostgreSQL이 붙인 이름이다.
+private const val REQUEST_KEY_CONSTRAINT = "hold_user_id_request_key_key"
+
+// 다른 제약 위반(재고 check 등)은 같은 요청 키의 문제가 아니므로 그대로 던진다.
+private fun isRequestKeyViolation(e: DataIntegrityViolationException): Boolean =
+	generateSequence<Throwable>(e) { it.cause }
+		.filterIsInstance<ConstraintViolationException>()
+		.any { it.constraintName == REQUEST_KEY_CONSTRAINT }

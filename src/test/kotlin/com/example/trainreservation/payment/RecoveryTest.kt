@@ -81,6 +81,7 @@ class RecoveryTest {
 	@AfterEach
 	fun tearDown() {
 		fake.nextOutcome = FakeOutcome.APPROVE
+		fake.failure = FakeFailure.NONE
 		invariants.assertAll()
 	}
 
@@ -147,6 +148,33 @@ class RecoveryTest {
 		)
 		assertEquals(started.amount, (stored["amount"] as Number).toLong())
 		assertEquals("APPROVED", stored["status"])
+	}
+
+	@Test
+	fun `10절 처리 중 응답, M4, P4·P6·H6 - 처리 중이면 미확정을 유지하고, 거절로 끝나면 복구 작업이 반영한다`() {
+		val (train, hold) = newHold()
+		fake.nextOutcome = FakeOutcome.PROCESSING
+		val started = assertIs<PaymentBegin.Started>(payments.begin(user, hold.id!!, "pay-1"))
+		payments.applyResult(started, payments.requestPg(started))
+		assertEquals(PaymentAttemptStatus.UNKNOWN, attempt(started).status)
+
+		// 시계를 옮기지 않는다. UNKNOWN은 기준과 상관없이 복구 대상이다(명세 10절, 실험 4 문서 4절).
+		val first = recoveryJob.run()
+
+		// 상태만으로는 "재요청했는데 처리 중이라 그대로"와 "집지 않음"이 구분되지 않아 반환값을 본다.
+		assertEquals(1, first)
+		assertEquals(PaymentAttemptStatus.UNKNOWN, attempt(started).status)
+		assertEquals(HoldStatus.PAYING, reload(hold).status)
+		assertEquals(8, availableSeats(train))
+
+		fake.complete(started.pgIdempotencyKey, approved = false)
+		recoveryJob.run()
+
+		assertEquals(PaymentAttemptStatus.FAILED, attempt(started).status)
+		assertEquals(HoldStatus.ACTIVE, reload(hold).status)
+		assertEquals(8, availableSeats(train))
+		assertNull(reservations.findByHoldId(hold.id!!))
+		assertEquals(0, fake.approvalCount(started.attemptId))
 	}
 
 	private fun newHold(): Pair<Train, Hold> {

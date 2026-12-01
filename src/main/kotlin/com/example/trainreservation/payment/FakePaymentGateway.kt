@@ -7,7 +7,10 @@ import org.springframework.transaction.TransactionDefinition
 import org.springframework.transaction.support.TransactionTemplate
 
 // 테스트가 정상 응답 종류(승인, 거절)를 고르는 수단이다. 장애 주입(M7~M10)과는 별개다.
-enum class FakeOutcome { APPROVE, DECLINE }
+enum class FakeOutcome { APPROVE, DECLINE, PROCESSING }
+
+// 작업 5-2 실패 확인용: 아직 pay가 읽지 않는다.
+enum class FakeFailure { NONE, UNREACHABLE, RESPONSE_LOST }
 
 @Component
 class FakePaymentGateway(
@@ -18,6 +21,9 @@ class FakePaymentGateway(
 	// 명세 11절: 돌려줄 결과는 테스트가 정한다. 기본값은 승인이다.
 	@Volatile
 	var nextOutcome: FakeOutcome = FakeOutcome.APPROVE
+
+	@Volatile
+	var failure: FakeFailure = FakeFailure.NONE
 
 	// 명세 11절: 호출자의 트랜잭션에 참여하지 않고 자기 트랜잭션으로 커밋한다.
 	private val ownTransaction = TransactionTemplate(transactionManager).apply {
@@ -43,6 +49,8 @@ class FakePaymentGateway(
 		}
 		return complete(idempotencyKey)
 	}
+
+	fun complete(idempotencyKey: String, approved: Boolean): Unit = TODO("작업 5-2에서 구현")
 
 	fun approvalCount(attemptId: Long): Int =
 		jdbc.queryForObject(

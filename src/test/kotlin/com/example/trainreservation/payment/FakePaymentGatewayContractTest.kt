@@ -59,7 +59,7 @@ class FakePaymentGatewayContractTest {
 
 	@Test
 	fun `M3 같은 키의 요청이 동시에 와도 승인 효과는 한 번이다`() {
-		// 동시 요청 수는 실험 문서가 정해지기 전의 임시값이다(작업 규칙 6절).
+		// 동시 요청 수는 실험 2 문서 3절의 값이다.
 		val threads = 8
 		val start = CountDownLatch(1)
 		val pool = Executors.newFixedThreadPool(threads)

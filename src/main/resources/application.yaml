@@ -1,6 +1,10 @@
 spring:
   application:
     name: train-reservation-spring
+  datasource:
+    hikari:
+      # 실험 2 문서 2절: 풀 크기는 실험 조건이다. HikariCP 기본값(10)과 같지만 바뀌지 않게 적어 둔다.
+      maximum-pool-size: 10
   jpa:
     hibernate:
       # 스키마는 Flyway가 만든다. JPA는 엔티티와 맞는지 검증만 한다.

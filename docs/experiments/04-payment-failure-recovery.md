@@ -193,6 +193,44 @@ diff(만든 시각 조건 삭제):
 
 - 각 커밋에서 두 번 연달아 쟀다. 데몬이 처음 뜬 첫 실행(53초)은 뺐다. 테스트 셋을 더했는데 더 짧게 나와, 이 차이는 측정의 흔들림 안에 있다고 본다.
 
+### 작업 5-2: 장애 주입
+
+| 상황 | 구현 | 기준 커밋 | 결과 | 실패 모양 |
+|---|---|---|---|---|
+| M10·M4 처리 중 응답 | 빈 구현(설정만 있고 `pay`가 읽지 않음) | `5749d67` | 실패 | 첫 응답 `Declined`(기대 `Processing`) |
+| 테스트용 완료 수단 | 빈 구현 | `5749d67` | 실패 | 첫 응답 `Declined`(기대 `Processing`). `complete`까지 가지 않음 |
+| M8 응답 유실 | 빈 구현 | `5749d67` | 실패 | 첫 응답 `Approved`(기대 `NoResponse`) |
+| M9 도달 못함 | 빈 구현 | `5749d67` | 실패 | 첫 응답 `Approved`(기대 `NoResponse`) |
+| 처리 중 뒤 거절 확정 | 빈 구현 | `5749d67` | 실패 | `applyResult` 뒤 시도 `FAILED`(기대 `UNKNOWN`) |
+| 처리 중 뒤 거절 확정 | 처리 중을 거절로 반영 | `31387ec`에서 만든 임시 브랜치 | 실패 | `applyResult` 뒤 시도 `FAILED`(기대 `UNKNOWN`). `RecoveryTest`의 나머지 셋은 통과 |
+| 처리 중 뒤 거절 확정 | `UNKNOWN`에도 기준 적용 | `31387ec`에서 만든 임시 브랜치 | 실패 | 첫 복구의 반환값 0(기대 1). `RecoveryTest`의 나머지 셋은 통과 |
+| 다섯 상황 | 구현 | `31387ec` | 통과 | |
+
+- 빈 구현의 실패 모양이 예상(`Approved`, 시도 `SUCCEEDED`)과 달랐다. 빈 구현은 승인 여부를 `nextOutcome == APPROVE`로 정해서 처리 중을 거절로 끝냈다. 실패 이유("모의 PG가 처리 중을 만들지 못한다")는 같다.
+- 그래서 처리 중 뒤 거절 확정의 구현 전 실패와 "처리 중을 거절로 반영" 브랜치의 실패는 모양이 같다(같은 줄, `FAILED`). 앞의 것은 모의 PG가 거절로 끝낸 것이고, 뒤의 것은 모의 PG가 처리 중을 돌려줬는데 애플리케이션이 거절로 반영한 것이다. 원인이 다르다.
+
+diff(처리 중을 거절로 반영, `PaymentService.kt`):
+
+```diff
+-	PgResponse.Processing, PgResponse.NoResponse -> PaymentResult.INDETERMINATE
++	PgResponse.Processing -> PaymentResult.DECLINED
++	PgResponse.NoResponse -> PaymentResult.INDETERMINATE
+```
+
+diff(`UNKNOWN`에도 기준 적용, `PaymentAttempt.kt`):
+
+```diff
+-		where (a.status = :pending and a.createdAt <= :pendingBefore) or a.status = :unknown
++		where (a.status = :pending or a.status = :unknown) and a.createdAt <= :pendingBefore
+```
+
+| 항목 | 값 |
+|---|---|
+| 작업 5-2 전 `./gradlew test --rerun-tasks` | 30초, 29초(`805dced`) |
+| 작업 5-2 후 `./gradlew test --rerun-tasks` | 26초, 27초(`31387ec`) |
+
+- 테스트 다섯을 더했는데 더 짧게 나왔다. 5-1과 마찬가지로 측정의 흔들림으로 본다.
+
 ## 8. 해석과 후속
 
 (실험하면서 채운다)

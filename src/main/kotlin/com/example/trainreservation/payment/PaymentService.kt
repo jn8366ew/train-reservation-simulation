@@ -2,6 +2,7 @@ package com.example.trainreservation.payment
 
 import com.example.trainreservation.hold.PaymentAttemptStatus
 import com.example.trainreservation.hold.PaymentResult
+import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 
 // 명세 9절 첫 단계(저장)의 결과
@@ -54,11 +55,19 @@ class PaymentService(
 	// 3단계: 결과 반영
 	fun applyResult(started: PaymentBegin.Started, response: PgResponse): PaymentOutcome =
 		transactions.applyResult(started.holdId, started.attemptId, resultOf(response))
+}
 
-	// 명세 1절 결과 불명, 11절 요청 오류의 처리: 승인과 거절 말고는 모두 결과 불명으로 다룬다.
-	private fun resultOf(response: PgResponse): PaymentResult = when (response) {
-		PgResponse.Approved -> PaymentResult.APPROVED
-		PgResponse.Declined -> PaymentResult.DECLINED
-		PgResponse.Processing, PgResponse.RequestError, PgResponse.NoResponse -> PaymentResult.INDETERMINATE
+private val log = LoggerFactory.getLogger("com.example.trainreservation.payment.PgResponse")
+
+// 명세 1절 결과 불명, 11절 요청 오류의 처리: 승인과 거절 말고는 모두 결과 불명으로 다룬다.
+// 결제 시작과 복구 작업이 같은 변환을 쓰려고 최상위 함수로 둔다.
+fun resultOf(response: PgResponse): PaymentResult = when (response) {
+	PgResponse.Approved -> PaymentResult.APPROVED
+	PgResponse.Declined -> PaymentResult.DECLINED
+	PgResponse.RequestError -> {
+		// 명세 11절: 요청 오류는 확정 실패로 반영하지 않고 오류 로그를 남긴다.
+		log.error("모의 PG가 요청 오류로 응답했다. 결과 불명으로 다룬다")
+		PaymentResult.INDETERMINATE
 	}
+	PgResponse.Processing, PgResponse.NoResponse -> PaymentResult.INDETERMINATE
 }

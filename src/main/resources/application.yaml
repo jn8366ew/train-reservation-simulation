@@ -24,3 +24,6 @@ reservation:
   expiration:
     enabled: true
     interval: 10s
+  recovery:
+    enabled: true
+    interval: 10s

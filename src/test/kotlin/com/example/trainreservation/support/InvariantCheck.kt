@@ -57,7 +57,7 @@ class InvariantCheck(
 			   or (h.status = 'PAYING' and not exists (
 			           select 1 from payment_attempt a
 			           where a.id = h.current_attempt_id and a.hold_id = h.id and a.status in ('PENDING', 'UNKNOWN')))
-			   or (h.status = 'ACTIVE' and exists (
+			   or (h.status in ('ACTIVE', 'CONFIRMED', 'EXPIRED', 'CANCELLED') and exists (
 			           select 1 from payment_attempt a
 			           where a.hold_id = h.id and a.status in ('PENDING', 'UNKNOWN')))
 		"""

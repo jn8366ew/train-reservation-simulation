@@ -8,6 +8,7 @@ import com.example.trainreservation.hold.HoldRepository
 import com.example.trainreservation.hold.HoldService
 import com.example.trainreservation.hold.HoldStatus
 import com.example.trainreservation.hold.PaymentAttemptStatus
+import com.example.trainreservation.hold.ReservationProperties
 import com.example.trainreservation.support.InvariantCheck
 import com.example.trainreservation.support.TestClock
 import com.example.trainreservation.support.TestClockConfiguration
@@ -42,6 +43,12 @@ class ConcurrentPaymentTest {
 
 	@Autowired
 	lateinit var expirationJob: ExpirationJob
+
+	@Autowired
+	lateinit var recoveryJob: RecoveryJob
+
+	@Autowired
+	lateinit var properties: ReservationProperties
 
 	@Autowired
 	lateinit var fake: FakePaymentGateway
@@ -154,6 +161,31 @@ class ConcurrentPaymentTest {
 		assertEquals(HoldStatus.CONFIRMED, reload(hold).status, summary)
 		assertTrue(reservations.findByHoldId(hold.id!!) != null, "예약이 한 건 있어야 한다: $summary")
 		assertEquals(1, fake.approvalCount(attempt!!.id!!), summary)
+	}
+
+	// 설정과 판정은 실험 4 문서 4~5절의 값이다. 통과 조건은 최종 상태다. 한쪽이 처리 중(M4)을 받으면 P4 뒤에 P5가 일어나 반영 횟수는 고정되지 않는다.
+	@RepeatedTest(20)
+	fun `12절 최초 PG 호출과 복구 재요청의 경합 - 승인 효과는 한 번이고, 확정 결과의 반영도 한 번이고, 예약은 한 건이다`() {
+		val (train, hold) = newHold()
+		val started = assertIs<PaymentBegin.Started>(payments.begin(user, hold.id!!, "pay-1"))
+		val createdAt = attempts.findById(started.attemptId).orElseThrow().createdAt
+		val recoveryAt = createdAt.plus(properties.pendingRecoveryThreshold).plusSeconds(1)
+
+		val results = runConcurrently(listOf(
+			// 최초 호출. 출력할 PG 응답을 돌려받는다. 결과 반영의 반환값으로는 어느 쪽이 먼저 반영했는지 가릴 수 없다(4절).
+			{ payments.requestPg(started).also { payments.applyResult(started, it) } },
+			{ clock.at(recoveryAt) { recoveryJob.run() } },
+		))
+
+		val summary = results.toString()
+		assertNoExceptions(results, summary)
+		assertEquals(HoldStatus.CONFIRMED, reload(hold).status, summary)
+		assertEquals(PaymentAttemptStatus.SUCCEEDED, attempts.findById(started.attemptId).orElseThrow().status, summary)
+		assertTrue(reservations.findByHoldId(hold.id!!) != null, "예약이 한 건 있어야 한다: $summary")
+		assertEquals(98, availableSeats(train), summary)
+		assertEquals(1, fake.approvalCount(started.attemptId), summary)
+		// 운영용이 아니라 실험 판단용 출력이다. 결과별 횟수를 실험 문서 8절에 적으려고 남긴다. 단언하지 않는다(4절).
+		println("최초 호출·복구 경합: 최초 PG 응답=${results[0].getOrNull()}, 복구 재요청 수=${results[1].getOrNull()}")
 	}
 
 	// 선점은 운영 경로로 만든다. 만료 시각은 돌려받은 선점에서 읽고 설정값을 테스트에 다시 적지 않는다(실험 3 문서 3절).

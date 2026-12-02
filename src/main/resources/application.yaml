@@ -27,3 +27,12 @@ reservation:
   recovery:
     enabled: true
     interval: 10s
+
+# 명세 11절: PG 호출 구현을 고른다. fake는 애플리케이션 안의 가짜 구현, http는 별도 프로세스 모의 PG(ADR 0006)다.
+payment:
+  gateway: fake
+  http:
+    # 명세 13절의 예시값. 둘을 더한 값이 PENDING 복구 기준보다 짧아야 한다(10절).
+    # 주소(base-url)는 기본값이 없다. http를 고를 때 함께 준다.
+    connect-timeout: 5s
+    call-timeout: 60s

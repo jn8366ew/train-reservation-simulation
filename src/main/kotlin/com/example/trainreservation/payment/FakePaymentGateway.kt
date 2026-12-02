@@ -1,5 +1,6 @@
 package com.example.trainreservation.payment
 
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.stereotype.Component
 import org.springframework.transaction.PlatformTransactionManager
@@ -13,7 +14,9 @@ enum class FakeOutcome { APPROVE, DECLINE, PROCESSING }
 // 장애: 키가 이미 있어도 모든 호출에 적용한다. 도달 못함(M9), 응답 유실(M8). M7은 주입하지 않는다(명세 14절).
 enum class FakeFailure { NONE, UNREACHABLE, RESPONSE_LOST }
 
+// 명세 11절: 설정값으로 두 구현 가운데 하나를 고른다. 기본값은 가짜 구현이다.
 @Component
+@ConditionalOnProperty(name = ["payment.gateway"], havingValue = "fake", matchIfMissing = true)
 class FakePaymentGateway(
 	private val jdbc: JdbcTemplate,
 	transactionManager: PlatformTransactionManager,

@@ -1,6 +1,6 @@
 # 0001. 프로젝트 범위와 시나리오
 
-- 상태: 채택
+- 상태: 보완됨(→ [0005](0005-follow-up-branch-order.md))
 - 날짜: 2026-11-30
 - 관련 문서: [0002](0002-seat-release-and-deadline-policy.md), [0003](0003-state-model-and-transition-rules.md), [0004](0004-tech-stack.md), [명세](../spec/reservation-core.md)
 
@@ -75,3 +75,4 @@ Kotlin과 Spring Boot를 학습하기 위한 프로젝트다.
 ## 변경 이력
 
 - 2026-11-30: 채택.
+- 2026-12-02: 미정으로 남긴 후속의 순서를 0005에서 정했다.

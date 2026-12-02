@@ -48,3 +48,13 @@ kotlin {
 tasks.withType<Test> {
 	useJUnitPlatform()
 }
+
+// HTTP 구현의 테스트는 모의 PG 실행 파일을 컨테이너에 복사해 띄운다(ADR 0006).
+// 두 모듈은 클래스 경로로 잇지 않고 작업 순서로만 잇는다. 파일을 입력으로 두어 모의 PG가 바뀌면 테스트가 다시 돈다.
+val mockPgJar = layout.projectDirectory.file("mock-pg/build/libs/mock-pg.jar")
+
+tasks.test {
+	dependsOn(":mock-pg:bootJar")
+	inputs.file(mockPgJar).withPropertyName("mockPgJar").withPathSensitivity(PathSensitivity.NONE)
+	systemProperty("mockPg.jar", mockPgJar.asFile.absolutePath)
+}

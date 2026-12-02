@@ -143,8 +143,12 @@
 
 - 개발 환경은 Windows 11이다(WSL 아님). `./gradlew`는 Git Bash 기준이고, PowerShell에서는 `.\gradlew.bat`을 쓴다.
 - 통합 테스트는 Testcontainers를 쓰므로 Docker가 실행 중이어야 한다.
+- 저장소에는 Gradle 모듈이 둘 있다. 루트는 예매 서버, `mock-pg/`는 별도 프로세스 모의 PG(ADR 0006)다. `./gradlew build`와 `./gradlew test`는 두 모듈에 모두 실행된다.
 - 빌드: `./gradlew build`
 - 전체 테스트: `./gradlew test`
 - 단일 테스트: `./gradlew test --tests "패키지.클래스.메서드"`
-- 로컬 실행: `./gradlew bootTestRun`. Testcontainers로 PostgreSQL을 띄워 연결한다. `bootRun`은 datasource 설정이 없어 실패한다.
+- 로컬 실행: `./gradlew :bootTestRun`. Testcontainers로 PostgreSQL을 띄워 연결한다. 앞의 `:`는 루트 프로젝트만 고른다. 빼면 모의 PG 모듈의 같은 이름 작업도 함께 고른다. `bootRun`은 datasource 설정이 없어 실패한다.
+- 모의 PG 실행 파일만 만들기: `./gradlew :mock-pg:bootJar`. 결과는 `mock-pg/build/libs/mock-pg.jar`다.
+- 예매 서버의 테스트는 실행 전에 모의 PG 실행 파일을 만든다. HTTP 구현의 테스트는 그 파일을 Java 25 JRE 컨테이너(`eclipse-temurin:25-jre`)에 복사해 띄우고, 모의 PG 전용 PostgreSQL 컨테이너와 연결한다. 처음 실행할 때 이미지를 내려받는다.
+- 모의 PG 모듈에는 테스트가 없다. 계약 테스트는 예매 서버 쪽에 있다(6절).
 - 프로젝트 뼈대는 Spring Initializr로 생성했다.

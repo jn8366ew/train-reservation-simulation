@@ -36,8 +36,9 @@ ADR (Architecture Decision Record)은 이 프로젝트에서 되돌리기 비싼
 | [0002](0002-seat-release-and-deadline-policy.md) | 좌석 반환 기준과 기한 정책 | 채택 |
 | [0003](0003-state-model-and-transition-rules.md) | 상태 모델과 전이 규칙 | 채택 |
 | [0004](0004-tech-stack.md) | 기술 스택 | 보완됨(→ 0006) |
-| [0005](0005-follow-up-branch-order.md) | 후속 갈래의 순서 | 채택 |
-| [0006](0006-separate-process-mock-pg.md) | 별도 프로세스 모의 PG | 채택 |
+| [0005](0005-follow-up-branch-order.md) | 후속 갈래의 순서 | 보완됨(→ 0007) |
+| [0006](0006-separate-process-mock-pg.md) | 별도 프로세스 모의 PG | 보완됨(→ 0007) |
+| [0007](0007-mock-pg-fault-injection.md) | 별도 프로세스 모의 PG의 장애 주입 | 채택 |
 
 ## 템플릿
 

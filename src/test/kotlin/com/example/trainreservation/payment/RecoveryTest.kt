@@ -1,6 +1,7 @@
 package com.example.trainreservation.payment
 
 import com.example.trainreservation.TestcontainersConfiguration
+import com.example.trainreservation.hold.ExpirationJob
 import com.example.trainreservation.hold.Hold
 import com.example.trainreservation.hold.HoldCreation
 import com.example.trainreservation.hold.HoldRepository
@@ -38,6 +39,9 @@ class RecoveryTest {
 
 	@Autowired
 	lateinit var recoveryJob: RecoveryJob
+
+	@Autowired
+	lateinit var expirationJob: ExpirationJob
 
 	@Autowired
 	lateinit var holdService: HoldService
@@ -176,6 +180,50 @@ class RecoveryTest {
 		assertNull(reservations.findByHoldId(hold.id!!))
 		assertEquals(0, fake.approvalCount(started.attemptId))
 	}
+
+	@Test
+	fun `12절 장애 지점 PG 장애가 계속되다가 복구된다, 9절, 10절, P4·P5·H5 - 장애 동안은 UNKNOWN·PAYING으로 남고, 복구되면 만료 후라도 확정한다`() {
+		val (train, hold) = newHold()
+		fake.failure = FakeFailure.UNREACHABLE
+
+		val outcome = payments.start(user, hold.id!!, "pay-1")
+
+		// 명세 9절: 결과 반영까지 끝낸 뒤 응답하고, 시도가 미확정이면 "확인 중"이다. 응답 없음은 결과 불명이라 P4로 UNKNOWN이 된다.
+		assertEquals(PaymentOutcome.Checking(PaymentAttemptStatus.UNKNOWN), outcome)
+		val attempt = attempts.findByHoldIdAndRequestKey(hold.id!!, "pay-1")!!
+
+		clock.now = attempt.createdAt.plus(properties.pendingRecoveryThreshold).plusSeconds(1)
+		val first = recoveryJob.run()
+
+		// 상태만으로는 "재요청했는데 장애라 그대로"와 "집지 않음"이 구분되지 않아 반환값을 본다(실험 4 문서 4절).
+		assertEquals(1, first)
+		assertEquals(PaymentAttemptStatus.UNKNOWN, reloadAttempt(attempt).status)
+		assertEquals(HoldStatus.PAYING, reload(hold).status)
+		assertEquals(8, availableSeats(train))
+		// M9는 요청이 PG에 도달하지 않은 것이라 모의 PG에 아무것도 남지 않는다.
+		assertEquals(0, mockPgRows(attempt.pgIdempotencyKey))
+
+		clock.now = Instant.parse("2026-12-01T10:06:00Z")
+		val expired = expirationJob.run()
+
+		// 만료 작업은 ACTIVE만 후보로 고른다. 결과 불명인 동안 좌석은 반환되지 않는다(명세 10절).
+		assertEquals(0, expired)
+		assertEquals(PaymentAttemptStatus.UNKNOWN, reloadAttempt(attempt).status)
+		assertEquals(HoldStatus.PAYING, reload(hold).status)
+		assertEquals(8, availableSeats(train))
+
+		fake.failure = FakeFailure.NONE
+		// 시계를 되돌리지 않는다. 만료 후의 승인 확정을 보려는 것이다(실험 4 문서 4절).
+		recoveryJob.run()
+
+		assertEquals(PaymentAttemptStatus.SUCCEEDED, reloadAttempt(attempt).status)
+		assertEquals(HoldStatus.CONFIRMED, reload(hold).status)
+		assertNotNull(reservations.findByHoldId(hold.id!!))
+		assertEquals(8, availableSeats(train))
+		assertEquals(1, fake.approvalCount(attempt.id!!))
+	}
+
+	private fun reloadAttempt(attempt: PaymentAttempt): PaymentAttempt = attempts.findById(attempt.id!!).orElseThrow()
 
 	private fun newHold(): Pair<Train, Hold> {
 		clock.now = Instant.parse("2026-12-01T10:00:00Z")

@@ -249,6 +249,13 @@ diff(`UNKNOWN`에도 기준 적용, `PaymentAttempt.kt`):
 - 재시작 테스트의 로그로 확인한 것: 컨테이너는 하나만 떴다. 컨텍스트 1이 마이그레이션 2건을 적용했고, 컨텍스트 2는 "Schema is up to date. No migration necessary"였다(같은 DB에 다시 떴다).
 - 재시작 테스트가 직접 만드는 컨텍스트는 `@SpringBootTest`와 달리 컴포넌트 스캔에서 테스트용 설정을 거르지 않는다. 그대로면 공용 `TestcontainersConfiguration`이 스캔되어 컨테이너가 하나 더 뜨고 DB 연결을 덮어쓴다(코드를 읽은 판단이고, 거르지 않은 채 실행해 보지는 않았다). 스프링의 `TestTypeExcludeFilter`는 package-private이라, 같은 일을 하는 필터(`@TestConfiguration`, `@TestComponent`를 거름)를 테스트 파일 안에 두었다.
 - 응답 없음을 거절로 바꾼 브랜치의 실패 지점은 문서의 예상(코드를 읽은 추론)과 같았다.
+- 스캔 필터 확인(5-3 완료 뒤 판단에 따라 실행): `0dba283`에서 만든 임시 브랜치에서 필터 등록 줄(`RestartRecoveryTest.kt:84`)을 지우고 재시작 테스트를 한 번 실행했다. **통과했다.** 컨테이너는 하나만 떴고, 컨텍스트 1이 마이그레이션 2건을 적용했으며, 컨텍스트 2는 "No migration necessary"였다. 위의 "거르지 않으면 DB 연결을 덮어쓴다"는 판단은 틀렸다. 원인: `spring-boot-test` jar의 `META-INF/spring.factories`가 `ApplicationContextInitializer`로 `ExcludeFilterApplicationContextInitializer`를 등록한다. 이것이 테스트 클래스패스에서 뜨는 모든 컨텍스트에 `TestTypeExcludeFilter`를 붙이므로, `@SpringBootTest`가 아니어도 테스트용 설정은 스캔에서 걸러진다. 필터와 주석을 지우는 것은 따로 제안한다.
+
+diff(스캔 필터 등록 제거, `RestartRecoveryTest.kt`):
+
+```diff
+-			.initializers({ ctx -> ctx.beanFactory.registerSingleton("testClassExcludeFilter", TestClassExcludeFilter()) })
+```
 
 diff(응답 없음을 거절로 반영, `PaymentService.kt`):
 

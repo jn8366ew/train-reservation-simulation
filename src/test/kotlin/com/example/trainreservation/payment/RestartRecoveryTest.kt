@@ -15,12 +15,7 @@ import com.example.trainreservation.train.Train
 import com.example.trainreservation.train.TrainRepository
 import org.junit.jupiter.api.Test
 import org.springframework.boot.builder.SpringApplicationBuilder
-import org.springframework.boot.context.TypeExcludeFilter
-import org.springframework.boot.test.context.TestComponent
-import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.context.ConfigurableApplicationContext
-import org.springframework.core.type.classreading.MetadataReader
-import org.springframework.core.type.classreading.MetadataReaderFactory
 import org.testcontainers.postgresql.PostgreSQLContainer
 import org.testcontainers.utility.DockerImageName
 import java.time.Instant
@@ -81,7 +76,6 @@ class RestartRecoveryTest {
 	// 웹 서버는 띄우지 않는다. builder의 기본값은 실제 서버(8080)를 띄운다.
 	private fun start(db: PostgreSQLContainer): ConfigurableApplicationContext =
 		SpringApplicationBuilder(TrainReservationSpringApplication::class.java, TestClockConfiguration::class.java, InvariantCheck::class.java)
-			.initializers({ ctx -> ctx.beanFactory.registerSingleton("testClassExcludeFilter", TestClassExcludeFilter()) })
 			.properties(
 				"spring.main.web-application-type=none",
 				"spring.datasource.url=${db.jdbcUrl}",
@@ -94,19 +88,5 @@ class RestartRecoveryTest {
 	private fun assertNoSchedulers(ctx: ConfigurableApplicationContext) {
 		assertTrue(ctx.getBeansOfType(ExpirationScheduler::class.java).isEmpty(), "만료 작업의 자동 실행이 켜져 있다")
 		assertTrue(ctx.getBeansOfType(RecoveryScheduler::class.java).isEmpty(), "복구 작업의 자동 실행이 켜져 있다")
-	}
-
-	// @SpringBootTest가 아닌 컨텍스트는 컴포넌트 스캔에서 테스트용 설정을 거르지 않는다. 거르지 않으면 공용
-	// TestcontainersConfiguration이 스캔되어 컨테이너가 하나 더 뜨고 위의 DB 연결을 덮어쓴다.
-	// 스프링이 테스트에서 쓰는 필터(TestTypeExcludeFilter)는 패키지 밖에서 쓸 수 없어 같은 일을 여기서 한다.
-	private class TestClassExcludeFilter : TypeExcludeFilter() {
-		override fun match(metadataReader: MetadataReader, metadataReaderFactory: MetadataReaderFactory): Boolean {
-			val metadata = metadataReader.annotationMetadata
-			return metadata.hasAnnotation(TestConfiguration::class.java.name) || metadata.hasAnnotation(TestComponent::class.java.name)
-		}
-
-		override fun equals(other: Any?): Boolean = other is TestClassExcludeFilter
-
-		override fun hashCode(): Int = TestClassExcludeFilter::class.hashCode()
 	}
 }

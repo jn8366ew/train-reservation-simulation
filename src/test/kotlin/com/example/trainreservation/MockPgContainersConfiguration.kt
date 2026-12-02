@@ -4,6 +4,7 @@ import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection
 import org.springframework.context.annotation.Bean
+import org.springframework.test.context.DynamicPropertyRegistrar
 import org.testcontainers.containers.GenericContainer
 import org.testcontainers.containers.Network
 import org.testcontainers.containers.wait.strategy.Wait
@@ -57,6 +58,15 @@ class MockPgContainersConfiguration {
 			// 상태 확인용 의존성을 더하지 않으려고 시작 완료 로그를 기다린다.
 			.waitingFor(Wait.forLogMessage(".*Started MockPgApplication.*\\n", 1))
 	}
+
+	// HTTP 구현이 부를 모의 PG 주소다. 호스트 쪽 포트는 컨테이너가 뜬 뒤에 정해지므로 설정 파일에 적을 수 없다.
+	@Bean
+	fun mockPgBaseUrl(@Qualifier("mockPgContainer") mockPgContainer: GenericContainer<*>): DynamicPropertyRegistrar =
+		DynamicPropertyRegistrar { registry ->
+			registry.add("payment.http.base-url") {
+				"http://${mockPgContainer.host}:${mockPgContainer.getMappedPort(MOCK_PG_PORT)}"
+			}
+		}
 
 	companion object {
 		const val MOCK_PG_DATABASE_NAME = "mock_pg"

@@ -2,6 +2,11 @@ package com.example.trainreservation.support
 
 import com.example.trainreservation.payment.FakeOutcome
 import com.example.trainreservation.payment.FakePaymentGateway
+import org.springframework.http.MediaType
+import org.springframework.http.ResponseEntity
+import org.springframework.web.client.RestClient
+import tools.jackson.databind.json.JsonMapper
+import java.net.URI
 
 // 명세 11절 결과 지정과 테스트용 확인 수단. 같은 계약 테스트를 두 구현에 돌리려고 부르는 방법을 하나로 맞춘다(ADR 0006).
 interface PgTestControl {
@@ -29,5 +34,51 @@ class FakePgTestControl(private val fake: FakePaymentGateway) : PgTestControl {
 
 	override fun resetOutcome() {
 		fake.nextOutcome = FakeOutcome.APPROVE
+	}
+}
+
+// HTTP 구현은 모의 PG의 제어용 API로 부른다(명세 11절 HTTP 형식). 응답 코드가 명세와 다르면 예외를 던진다.
+// 처리 중이 아닌 키를 끝내면 409를 받아 예외가 된다. 가짜 구현이 같은 경우에 예외를 던지는 것과 맞춘다.
+class HttpPgTestControl(baseUrl: URI, private val jsonMapper: JsonMapper) : PgTestControl {
+
+	private val restClient = RestClient.create(baseUrl.toString())
+
+	override fun setOutcome(outcome: FakeOutcome) {
+		val response = restClient.put()
+			.uri("/control/outcome")
+			.contentType(MediaType.APPLICATION_JSON)
+			// 결과 지정의 값 이름은 가짜 구현의 것과 같다(APPROVE, DECLINE, PROCESSING).
+			.body(jsonMapper.writeValueAsString(mapOf("outcome" to outcome.name)))
+			.retrieve()
+			.toBodilessEntity()
+		expectStatus(204, response)
+	}
+
+	override fun complete(idempotencyKey: String, approved: Boolean) {
+		val response = restClient.post()
+			.uri("/control/payments/{idempotencyKey}/complete", idempotencyKey)
+			.contentType(MediaType.APPLICATION_JSON)
+			.body(jsonMapper.writeValueAsString(mapOf("approved" to approved)))
+			.retrieve()
+			.toBodilessEntity()
+		expectStatus(204, response)
+	}
+
+	override fun approvalCount(attemptId: Long): Int {
+		val response = restClient.get()
+			.uri("/control/attempts/{attemptId}/approval-count", attemptId)
+			.retrieve()
+			.toEntity(String::class.java)
+		expectStatus(200, response)
+		return jsonMapper.readTree(response.body).get("count").intValue()
+	}
+
+	override fun resetOutcome() {
+		setOutcome(FakeOutcome.APPROVE)
+	}
+
+	// 4xx와 5xx는 RestClient가 먼저 예외로 던진다. 여기서는 2xx 가운데 명세와 다른 코드를 잡는다.
+	private fun expectStatus(expected: Int, response: ResponseEntity<*>) {
+		check(response.statusCode.value() == expected) { "모의 PG 제어용 API가 ${response.statusCode}로 응답했다. 기대값 $expected" }
 	}
 }

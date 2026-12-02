@@ -1,6 +1,8 @@
 package com.example.trainreservation.support
 
 import com.example.trainreservation.hold.ReservationProperties
+import com.example.trainreservation.payment.FakePaymentGateway
+import com.example.trainreservation.payment.PaymentGateway
 import org.springframework.boot.test.context.TestComponent
 import org.springframework.jdbc.core.JdbcTemplate
 import kotlin.test.fail
@@ -13,15 +15,20 @@ import kotlin.test.fail
 class InvariantCheck(
 	private val jdbc: JdbcTemplate,
 	private val properties: ReservationProperties,
+	private val gateway: PaymentGateway,
 ) {
 
-	fun assertAll() {
+	// I8은 가짜 구현의 mock_pg.payment를 읽는다. HTTP 구현에서는 이 테이블이 늘 비어 있어 확인 없이 통과하므로 checkI8 = false로 부른다(ADR 0006 감수한 것).
+	// 기본값은 확인이다. 기존 테스트가 실수로 I8을 건너뛰지 않게 하기 위해서다.
+	fun assertAll(checkI8: Boolean = true) {
+		// 반대로 HTTP 테스트가 인자를 빼먹으면 빈 테이블을 읽고 통과하므로 막는다.
+		check(!checkI8 || gateway is FakePaymentGateway) { "HTTP 구현에서는 I8을 확인할 수 없다. checkI8 = false로 부른다." }
 		val violations = buildList {
 			addAll(query("I1", I1))
 			addAll(query("I2", I2, properties.userSeatLimit))
 			addAll(query("I4", I4))
 			addAll(query("I6", I6))
-			addAll(query("I8", I8))
+			if (checkI8) addAll(query("I8", I8))
 			addAll(query("I9", I9))
 		}
 		if (violations.isNotEmpty()) fail("불변 조건 위반:\n" + violations.joinToString("\n"))

@@ -1,9 +1,12 @@
 package com.example.trainreservation
 
+import com.example.trainreservation.support.InvariantCheck
+import com.example.trainreservation.support.TestClockConfiguration
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection
 import org.springframework.context.annotation.Bean
+import org.springframework.context.annotation.Import
 import org.springframework.test.context.DynamicPropertyRegistrar
 import org.testcontainers.containers.GenericContainer
 import org.testcontainers.containers.Network
@@ -15,7 +18,9 @@ import org.testcontainers.utility.MountableFile
 // HTTP 구현의 테스트가 TestcontainersConfiguration 대신 쓰는 설정이다(ADR 0006).
 // 예매 서버 DB, 모의 PG, 모의 PG의 DB를 한 설정에 두어 수명을 같게 한다.
 // 예매 서버 DB만 새로 뜨면 DB 시퀀스로 만든 시도 ID가 모의 PG에 남은 기록과 겹치기 때문이다.
+// 시계와 공용 검사도 여기서 가져온다. HTTP 테스트 클래스들이 이 설정 하나만 가져오면 컨텍스트와 컨테이너를 나눠 쓴다.
 @TestConfiguration(proxyBeanMethods = false)
+@Import(TestClockConfiguration::class, InvariantCheck::class)
 class MockPgContainersConfiguration {
 
 	@Bean

@@ -235,6 +235,58 @@ diff(`UNKNOWN`에도 기준 적용, `PaymentAttempt.kt`):
 
 - 테스트 다섯을 더했는데 더 짧게 나왔다. 5-1과 마찬가지로 측정의 흔들림으로 본다.
 
+### 작업 5-3: 지속과 수렴, 재시작
+
+5-3은 운영 코드 변경이 없다. 두 테스트는 커밋 `0dba283`에서 처음 실행에 통과했다. 실패 확인은 그 커밋에서 만든 임시 브랜치 셋으로 했다.
+
+| 상황 | 구현 | 기준 커밋 | 결과 | 실패 모양 |
+|---|---|---|---|---|
+| 지속과 수렴 | 응답 없음을 거절로 반영 | `0dba283`에서 만든 임시 브랜치 | 실패 | `start`의 반환값 `Failed`(기대 `Checking(UNKNOWN)`). `RecoveryTest`의 나머지 넷은 통과 |
+| 지속과 수렴 | 복구 작업이 만료 후인 선점의 시도를 건너뜀 | `0dba283`에서 만든 임시 브랜치 | 실패 | 마지막 복구(10:06) 뒤 시도 `UNKNOWN`(기대 `SUCCEEDED`). 첫 복구(만료 전)의 단언은 모두 통과. 나머지 넷은 통과 |
+| 재시작 | 애플리케이션이 뜰 때 `mock_pg.payment`를 비움 | `0dba283`에서 만든 임시 브랜치 | 실패 | 컨텍스트 2에서 선점 `ACTIVE`(기대 `CONFIRMED`). 같은 브랜치에서 `RecoveryTest` 다섯(단계를 끊는 "승인 뒤 반영 전 중단" 포함)은 모두 통과 |
+| 두 상황 | 테스트 추가 | `0dba283` | 통과 | |
+
+- 재시작 테스트의 로그로 확인한 것: 컨테이너는 하나만 떴다. 컨텍스트 1이 마이그레이션 2건을 적용했고, 컨텍스트 2는 "Schema is up to date. No migration necessary"였다(같은 DB에 다시 떴다).
+- 재시작 테스트가 직접 만드는 컨텍스트는 `@SpringBootTest`와 달리 컴포넌트 스캔에서 테스트용 설정을 거르지 않는다. 그대로면 공용 `TestcontainersConfiguration`이 스캔되어 컨테이너가 하나 더 뜨고 DB 연결을 덮어쓴다(코드를 읽은 판단이고, 거르지 않은 채 실행해 보지는 않았다). 스프링의 `TestTypeExcludeFilter`는 package-private이라, 같은 일을 하는 필터(`@TestConfiguration`, `@TestComponent`를 거름)를 테스트 파일 안에 두었다.
+- 응답 없음을 거절로 바꾼 브랜치의 실패 지점은 문서의 예상(코드를 읽은 추론)과 같았다.
+
+diff(응답 없음을 거절로 반영, `PaymentService.kt`):
+
+```diff
+-	PgResponse.Processing, PgResponse.NoResponse -> PaymentResult.INDETERMINATE
++	PgResponse.Processing -> PaymentResult.INDETERMINATE
++	PgResponse.NoResponse -> PaymentResult.DECLINED
+```
+
+diff(만료 후인 선점의 시도를 건너뜀, `RecoveryJob.kt`):
+
+```diff
++	private val holds: HoldRepository,
+ ...
+ 		targets.forEach { attempt ->
++			val hold = holds.findById(attempt.holdId).orElseThrow()
++			if (!clock.instant().isBefore(hold.expiresAt)) return@forEach
+```
+
+diff(뜰 때 모의 PG 기록을 비움, `FakePaymentGateway.kt` 끝에 더함):
+
+```diff
++// 실험: 모의 PG의 기록이 메모리에 있는 것처럼, 애플리케이션이 뜰 때 비운다.
++@Component
++class ForgetMockPgOnStartup(private val jdbc: JdbcTemplate) : org.springframework.boot.ApplicationRunner {
++	override fun run(args: org.springframework.boot.ApplicationArguments) {
++		jdbc.execute("truncate table mock_pg.payment")
++	}
++}
+```
+
+| 항목 | 값 |
+|---|---|
+| 작업 5-3 전 `./gradlew test --rerun-tasks` | 30초, 29초(`87c93fa`) |
+| 작업 5-3 후 `./gradlew test --rerun-tasks` | 32초, 33초(`0dba283`) |
+
+- 재시작 테스트가 컨테이너 하나와 컨텍스트 둘을 새로 띄우는 만큼 늘었다고 본다(추론).
+
 ## 8. 해석과 후속
 
 (실험하면서 채운다)

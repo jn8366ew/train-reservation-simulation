@@ -39,7 +39,8 @@ ADR (Architecture Decision Record)은 이 프로젝트에서 되돌리기 비싼
 | [0005](0005-follow-up-branch-order.md) | 후속 갈래의 순서 | 보완됨(→ 0007, 0008) |
 | [0006](0006-separate-process-mock-pg.md) | 별도 프로세스 모의 PG | 보완됨(→ 0007) |
 | [0007](0007-mock-pg-fault-injection.md) | 별도 프로세스 모의 PG의 장애 주입 | 채택 |
-| [0008](0008-concurrency-branch-and-measurement.md) | 동시성 제어 갈래의 목표, 순서, 측정 틀 | 채택 |
+| [0008](0008-concurrency-branch-and-measurement.md) | 동시성 제어 갈래의 목표, 순서, 측정 틀 | 보완됨(→ 0009) |
+| [0009](0009-conditional-update-hold-creation.md) | 선점 생성의 조건부 UPDATE 방식(9단계) | 채택 |
 
 ## 템플릿
 

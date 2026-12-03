@@ -15,6 +15,12 @@ spring:
     deserialization:
       # 명세 16절: 소수 수량을 정수로 바꿔 받지 않고 잘못된 수량으로 거절한다. Jackson 기본값은 소수점 아래를 버린다.
       accept-float-as-int: false
+  task:
+    scheduling:
+      pool:
+        # ADR 0007: 스케줄러 스레드 수를 주기 작업 수와 같게 둔다. 지금은 만료 작업과 복구 작업, 둘이다.
+        # 복구 작업이 PG를 오래 기다려도 만료 작업이 밀리지 않게 한다(명세 13절 만료 작업 주기). 기본값은 1이다.
+        size: 2
 
 # 명세 13절의 예시값
 reservation:

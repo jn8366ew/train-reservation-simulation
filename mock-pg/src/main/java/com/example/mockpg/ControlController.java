@@ -10,7 +10,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-// 명세 11절 HTTP 형식의 제어용 API 셋. 테스트만 쓴다. 결제 API와 경로를 나눈다(ADR 0006).
+// 명세 11절 HTTP 형식의 제어용 API 넷. 테스트만 쓴다. 결제 API와 경로를 나눈다(ADR 0006).
 @RestController
 public class ControlController {
 
@@ -24,6 +24,12 @@ public class ControlController {
 	@ResponseStatus(HttpStatus.NO_CONTENT)
 	public void setOutcome(@RequestBody OutcomeRequest request) {
 		payments.setOutcome(request.outcome());
+	}
+
+	@PutMapping("/control/failure")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	public void setFailure(@RequestBody FailureRequest request) {
+		payments.setFailure(request.failure());
 	}
 
 	@PostMapping("/control/payments/{idempotencyKey}/complete")
@@ -40,6 +46,9 @@ public class ControlController {
 	}
 
 	public record OutcomeRequest(PaymentService.Outcome outcome) {
+	}
+
+	public record FailureRequest(PaymentService.Failure failure) {
 	}
 
 	public record CompleteRequest(boolean approved) {

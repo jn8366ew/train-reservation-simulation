@@ -1,5 +1,6 @@
 package com.example.trainreservation.support
 
+import com.example.trainreservation.payment.FakeFailure
 import com.example.trainreservation.payment.FakeOutcome
 import com.example.trainreservation.payment.FakePaymentGateway
 import org.springframework.http.MediaType
@@ -8,16 +9,18 @@ import org.springframework.web.client.RestClient
 import tools.jackson.databind.json.JsonMapper
 import java.net.URI
 
-// 명세 11절 결과 지정과 테스트용 확인 수단. 같은 계약 테스트를 두 구현에 돌리려고 부르는 방법을 하나로 맞춘다(ADR 0006).
+// 명세 11절 결과 지정, 장애 설정, 테스트용 확인 수단. 같은 계약 테스트를 두 구현에 돌리려고 부르는 방법을 하나로 맞춘다(ADR 0006, 0007).
 interface PgTestControl {
 	fun setOutcome(outcome: FakeOutcome)
+
+	fun setFailure(failure: FakeFailure)
 
 	fun complete(idempotencyKey: String, approved: Boolean)
 
 	fun approvalCount(attemptId: Long): Int
 
-	// 결과 지정은 전역이고 바꿀 때까지 이어지므로, 테스트가 끝날 때 기본값(승인)으로 되돌린다.
-	fun resetOutcome()
+	// 결과 지정과 장애 설정은 전역이고 바꿀 때까지 이어지므로 기본값(승인, 장애 없음)으로 되돌린다.
+	fun reset()
 }
 
 // 가짜 구현은 테스트가 직접 부른다(명세 11절).
@@ -26,14 +29,19 @@ class FakePgTestControl(private val fake: FakePaymentGateway) : PgTestControl {
 		fake.nextOutcome = outcome
 	}
 
+	override fun setFailure(failure: FakeFailure) {
+		fake.failure = failure
+	}
+
 	override fun complete(idempotencyKey: String, approved: Boolean) {
 		fake.complete(idempotencyKey, approved)
 	}
 
 	override fun approvalCount(attemptId: Long): Int = fake.approvalCount(attemptId)
 
-	override fun resetOutcome() {
+	override fun reset() {
 		fake.nextOutcome = FakeOutcome.APPROVE
+		fake.failure = FakeFailure.NONE
 	}
 }
 
@@ -49,6 +57,17 @@ class HttpPgTestControl(baseUrl: URI, private val jsonMapper: JsonMapper) : PgTe
 			.contentType(MediaType.APPLICATION_JSON)
 			// 결과 지정의 값 이름은 가짜 구현의 것과 같다(APPROVE, DECLINE, PROCESSING).
 			.body(jsonMapper.writeValueAsString(mapOf("outcome" to outcome.name)))
+			.retrieve()
+			.toBodilessEntity()
+		expectStatus(204, response)
+	}
+
+	override fun setFailure(failure: FakeFailure) {
+		val response = restClient.put()
+			.uri("/control/failure")
+			.contentType(MediaType.APPLICATION_JSON)
+			// 장애 설정의 값 이름은 가짜 구현의 것과 같다(NONE, UNREACHABLE, RESPONSE_LOST).
+			.body(jsonMapper.writeValueAsString(mapOf("failure" to failure.name)))
 			.retrieve()
 			.toBodilessEntity()
 		expectStatus(204, response)
@@ -73,8 +92,9 @@ class HttpPgTestControl(baseUrl: URI, private val jsonMapper: JsonMapper) : PgTe
 		return jsonMapper.readTree(response.body).get("count").intValue()
 	}
 
-	override fun resetOutcome() {
+	override fun reset() {
 		setOutcome(FakeOutcome.APPROVE)
+		setFailure(FakeFailure.NONE)
 	}
 
 	// 4xx와 5xx는 RestClient가 먼저 예외로 던진다. 여기서는 2xx 가운데 명세와 다른 코드를 잡는다.

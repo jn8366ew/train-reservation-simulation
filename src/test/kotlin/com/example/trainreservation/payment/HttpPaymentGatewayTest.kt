@@ -3,6 +3,7 @@ package com.example.trainreservation.payment
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertAll
 import org.junit.jupiter.api.assertTimeout
 import tools.jackson.databind.json.JsonMapper
 import java.io.IOException
@@ -14,7 +15,7 @@ import java.util.UUID
 import java.util.concurrent.Executors
 import kotlin.test.assertEquals
 
-// 명세 11절 "HTTP 구현의 응답 해석" 가운데 연결 실패와 타임아웃(작업 규칙 6절). 모의 PG 없이 HTTP 구현을 직접 만들어 부른다.
+// 명세 11절 "HTTP 구현의 응답 해석" 가운데 연결 실패, 타임아웃, 해석하지 못한 본문(작업 규칙 6절). 모의 PG 없이 HTTP 구현을 직접 만들어 부른다.
 class HttpPaymentGatewayTest {
 
 	@Test
@@ -69,6 +70,26 @@ class HttpPaymentGatewayTest {
 		}
 	}
 
+	@Test
+	fun `11절 HTTP 구현의 응답 해석 - 200인데 본문을 해석하지 못하거나 result가 네 값이 아니면 예외 없이 응답 없음을 돌려준다`() {
+		val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+		server.createContext("/not-json/payments") { exchange -> respondOk(exchange, "not json") }
+		server.createContext("/unknown-result/payments") { exchange -> respondOk(exchange, """{"result":"REFUNDED"}""") }
+		server.start()
+		try {
+			val base = "http://127.0.0.1:${server.address.port}"
+			val callTimeout = Duration.ofSeconds(5)
+
+			// 한 경우가 실패하거나 예외를 던져도 다른 경우의 결과까지 보이도록 둘을 함께 단언한다.
+			assertAll(
+				{ assertEquals(PgResponse.NoResponse, gateway(URI("$base/not-json"), callTimeout).pay(1L, "pg-" + UUID.randomUUID(), 100_000), "JSON이 아닌 본문") },
+				{ assertEquals(PgResponse.NoResponse, gateway(URI("$base/unknown-result"), callTimeout).pay(2L, "pg-" + UUID.randomUUID(), 100_000), "result가 네 값이 아닌 본문") },
+			)
+		} finally {
+			server.stop(0)
+		}
+	}
+
 	private fun gateway(baseUrl: URI, callTimeout: Duration) =
 		HttpPaymentGateway(
 			HttpPaymentGatewayProperties(baseUrl, connectTimeout = Duration.ofSeconds(5), callTimeout = callTimeout),
@@ -84,6 +105,13 @@ class HttpPaymentGatewayTest {
 		} finally {
 			exchange.close()
 		}
+	}
+
+	private fun respondOk(exchange: HttpExchange, body: String) {
+		val bytes = body.toByteArray()
+		exchange.sendResponseHeaders(200, bytes.size.toLong())
+		exchange.responseBody.write(bytes)
+		exchange.close()
 	}
 
 	private companion object {

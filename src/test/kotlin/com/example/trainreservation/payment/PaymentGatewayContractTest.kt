@@ -2,6 +2,7 @@ package com.example.trainreservation.payment
 
 import com.example.trainreservation.support.PgTestControl
 import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
@@ -22,9 +23,15 @@ abstract class PaymentGatewayContractTest {
 	protected val attemptId = Random.nextLong(1_000_000_000L, Long.MAX_VALUE)
 	protected val key = "pg-" + UUID.randomUUID()
 
+	// 결과 지정과 장애 설정을 시작과 끝에 기본값으로 되돌린다. 같은 모의 PG를 쓰는 다른 테스트의 뒷정리에 기대지 않는다(ADR 0007).
+	@BeforeEach
+	fun resetBefore() {
+		control.reset()
+	}
+
 	@AfterEach
-	fun resetOutcome() {
-		control.resetOutcome()
+	fun resetAfter() {
+		control.reset()
 	}
 
 	@Test
@@ -108,5 +115,37 @@ abstract class PaymentGatewayContractTest {
 
 		assertEquals(PgResponse.Approved, gateway.pay(attemptId, key, 100_000))
 		assertEquals(1, control.approvalCount(attemptId))
+	}
+
+	// 아래 둘은 장애 주입이다(명세 11절). 장애 설정의 뜻은 두 구현이 같다(ADR 0007).
+
+	@Test
+	fun `M8·M1 응답 유실 - 승인은 저장되고 응답만 오지 않는다`() {
+		control.setFailure(FakeFailure.RESPONSE_LOST)
+		val lost = gateway.pay(attemptId, key, 100_000)
+		// 둘째 응답이 저장된 결과인지 새 결과인지 가르려고 결과를 거절로 바꾼다.
+		control.setFailure(FakeFailure.NONE)
+		control.setOutcome(FakeOutcome.DECLINE)
+
+		val retried = gateway.pay(attemptId, key, 100_000)
+
+		assertEquals(PgResponse.NoResponse, lost)
+		assertEquals(PgResponse.Approved, retried)
+		assertEquals(1, control.approvalCount(attemptId))
+	}
+
+	@Test
+	fun `M9 일시 장애 - 요청이 PG에 도달하지 못해 아무것도 저장되지 않는다`() {
+		control.setFailure(FakeFailure.UNREACHABLE)
+		val unreachable = gateway.pay(attemptId, key, 100_000)
+		// 저장된 것이 없으면 다음 요청이 처음 처리되어 바꿔 둔 결과(거절)를 받는다.
+		control.setFailure(FakeFailure.NONE)
+		control.setOutcome(FakeOutcome.DECLINE)
+
+		val retried = gateway.pay(attemptId, key, 100_000)
+
+		assertEquals(PgResponse.NoResponse, unreachable)
+		assertEquals(PgResponse.Declined, retried)
+		assertEquals(0, control.approvalCount(attemptId))
 	}
 }

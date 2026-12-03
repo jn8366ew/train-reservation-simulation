@@ -16,10 +16,16 @@ public class PaymentService {
 	// 결제 응답의 값. 이름은 명세 11절 HTTP 형식의 result다.
 	public enum Result { APPROVED, DECLINED, PROCESSING, REQUEST_ERROR }
 
+	// 장애 설정의 값. 이름은 명세 11절 HTTP 형식의 failure다.
+	public enum Failure { NONE, UNREACHABLE, RESPONSE_LOST }
+
 	private final JdbcTemplate jdbc;
 
 	// 명세 11절: 결과 지정은 전역이고 바꿀 때까지 이어진다. 메모리에 두며 기본값은 승인이다.
 	private volatile Outcome nextOutcome = Outcome.APPROVE;
+
+	// 명세 11절, ADR 0007: 장애 설정도 전역이고 바꿀 때까지 이어진다. 메모리에 두며 기본값은 장애 없음이다.
+	private volatile Failure failure = Failure.NONE;
 
 	public PaymentService(JdbcTemplate jdbc) {
 		this.jdbc = jdbc;
@@ -27,6 +33,15 @@ public class PaymentService {
 
 	public void setOutcome(Outcome outcome) {
 		this.nextOutcome = outcome;
+	}
+
+	public void setFailure(Failure failure) {
+		this.failure = failure;
+	}
+
+	// 장애 설정은 결제 API만 읽는다. 그래서 제어용 API에는 적용되지 않는다(명세 11절).
+	public Failure failure() {
+		return failure;
 	}
 
 	public Result pay(long attemptId, String idempotencyKey, long amount) {

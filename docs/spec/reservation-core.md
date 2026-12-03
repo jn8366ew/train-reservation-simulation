@@ -378,7 +378,7 @@ M8, M9, M10은 두 구현에 모두 있다. M8과 M9는 장애 설정으로, M10
 - 응답 지연(M7)의 주입
 - 재요청 간격 조절
 
-별도 프로세스 모의 PG와 HTTP 호출 구현은 1차 범위에 없었고 후속에서 다룬다. 그 범위는 [ADR 0006](../adr/0006-separate-process-mock-pg.md)과 [ADR 0007](../adr/0007-mock-pg-fault-injection.md)의 결정을 따른다. 위 목록의 항목은 후속에서도 아직 범위 밖이다([ADR 0005](../adr/0005-follow-up-branch-order.md)와 0007의 미정).
+별도 프로세스 모의 PG와 HTTP 호출 구현은 1차 범위에 없었고 후속에서 다룬다. 그 범위는 [ADR 0006](../adr/0006-separate-process-mock-pg.md)과 [ADR 0007](../adr/0007-mock-pg-fault-injection.md)의 결정을 따른다. 재고 차감 방식 비교와 Redis는 동시성 제어 갈래에서 다룬다([ADR 0008](../adr/0008-concurrency-branch-and-measurement.md)). 8단계는 지금 방식을 재기만 하고 이 명세의 규칙을 바꾸지 않는다. 위 목록의 항목은 후속에서도 아직 범위 밖이다([ADR 0005](../adr/0005-follow-up-branch-order.md), 0007, 0008의 미정).
 
 ## 15. 미정
 

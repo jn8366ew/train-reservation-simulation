@@ -1,4 +1,4 @@
--- 실험 5: 반복이 끝날 때마다 실행한다. 불변 조건은 InvariantCheck(테스트 코드)의 I1, I2, I9와 같은 SQL이다.
+-- 실험 5, 6: 반복이 끝날 때마다 실행한다. 불변 조건은 InvariantCheck(테스트 코드)의 I1, I2, I9와 같은 SQL이다.
 -- 위반이 있으면 위반 행을 출력한다. 위반이 없으면 violation 줄이 나오지 않는다.
 -- 1인 한도(I2의 4)는 application.yaml의 reservation.user-seat-limit 값이다.
 \pset tuples_only on
@@ -32,8 +32,10 @@ from train t left join hold h on h.train_id = t.id
 group by t.id, t.total_seats, t.available_seats
 order by t.id;
 
--- 서버 쪽 대조값. 생성 시각 열은 없다. expires_at은 열차 행의 락을 얻은 뒤 시계 + 선점 유지 시간이므로,
--- 열차 1의 첫 행과 1,000번째 행의 차이는 첫 확보부터 마지막 확보까지의 시간이다.
+-- 서버 쪽 참고값. 생성 시각 열은 없다. expires_at은 선점을 저장하기 직전에 읽은 시계 + 선점 유지 시간이다.
+-- 그 시계를 읽는 시점이 방식마다 다르다. 비관적 락 방식은 열차 행의 락을 얻은 뒤이고,
+-- 조건부 UPDATE 방식은 권고 락을 얻은 뒤, 열차 행의 락(조건부 UPDATE)보다 앞이다(ADR 0009).
+-- 그래서 두 방식의 이 값은 같은 것을 재지 않는다. 방식마다 참고로만 적고, 방식끼리의 매진 시간 비교는 k6 쪽 값으로 한다.
 select 'train 1 first-to-1000th hold (s): ' ||
        coalesce(round(extract(epoch from (max(expires_at) - min(expires_at)))::numeric, 3)::text, 'n/a')
 from (select expires_at from hold where train_id = 1 order by expires_at limit 1000) x;

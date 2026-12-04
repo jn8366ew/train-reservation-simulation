@@ -5,6 +5,7 @@
 # 가운데 구간: 결과 종류마다 완료 시각으로 줄 세워 앞 10%와 뒤 10%를 버리고,
 # 가운데 80%의 건수를 그 시간 폭(90% 지점의 시각 - 10% 지점의 시각)으로 나눈다.
 # 매진까지 걸린 시간: 첫 요청을 보낸 시각부터 SOLD번째(기본 1,000번째) 201 응답이 끝난 시각까지.
+# 보낸 시각의 폭과 가장 긴 공백: 보낸 시각을 줄 세워 이웃한 두 시각의 차이가 가장 큰 곳. 시간 기록을 조사하는 신호이고 판정에는 쓰지 않는다.
 BEGIN { if (SOLD == "") SOLD = 1000 }
 
 NR == 1 {
@@ -16,6 +17,7 @@ $col["metric_name"] == "http_req_duration" {
 	end = $col["timestamp"] + 0
 	start = end - $col["metric_value"] * 1000
 	if (first_start == "" || start < first_start) first_start = start
+	sends[++ns] = start
 	if (last_end == "" || end > last_end) last_end = end
 	s = $col["status"]
 	if (s == "201" || s == "409" || s == "200") k = s
@@ -29,6 +31,11 @@ $col["metric_name"] == "http_req_duration" {
 
 END {
 	printf "requests span (s): first send -> last response = %.3f\n", (last_end - first_start) / 1e6
+	asort(sends)
+	gap = 0; at = 0
+	for (i = 2; i <= ns; i++) if (sends[i] - sends[i - 1] > gap) { gap = sends[i] - sends[i - 1]; at = sends[i - 1] }
+	printf "sends: span=%.3fs (first send -> last send) longest gap=%.3fs at +%.3fs\n", (sends[ns] - sends[1]) / 1e6, gap / 1e6, (at - first_start) / 1e6
+	delete sends
 	for (k in n) {
 		m = n[k]
 		for (i = 1; i <= m; i++) a[i] = t[k, i]

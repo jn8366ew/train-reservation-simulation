@@ -1,6 +1,7 @@
-// 실험 5(ADR 0008)의 k6 스크립트. 실행 명령과 환경 변수의 값은 실험 5 문서의 실행 절차에 있다.
+// 실험 5(ADR 0008), 실험 6(ADR 0009)의 k6 스크립트. 실행 명령과 환경 변수의 값은 실험 5 문서의 실행 절차에 있다.
+// 9단계(실험 6)부터는 Windows에서 직접 실행한다(ADR 0009). 기본값(BASE, OUT)은 그 실행에 맞춘다. perf/run-all.sh가 값을 모두 넘긴다.
 //
-// MODE=hold : POST /trains/{TRAIN}/holds, 요청마다 1석, 사용자와 요청 키가 다르다(목표 장면, 성공 경로의 한계, 몰리지 않을 때)
+// MODE=hold : POST /trains/{TRAIN}/holds, 요청마다 1석, 사용자와 요청 키가 다르다(목표 장면, 몰리지 않을 때, 처음부터 매진)
 // MODE=get  : GET /trains/{TRAIN} (이 환경의 천장)
 // MODE=warmup : hold(열차 3)와 get(열차 4)을 번갈아 보낸다. 기록하지 않는 예열이다.
 //
@@ -14,8 +15,8 @@ const TRAIN = __ENV.TRAIN || '1';
 const RATE = parseInt(__ENV.RATE || '1000', 10);
 const DURATION = __ENV.DURATION || '60s';
 const RUN = __ENV.RUN || 'run';
-const BASE = __ENV.BASE || 'http://host.docker.internal:18080';
-const OUT = __ENV.OUT || '/out';
+const BASE = __ENV.BASE || 'http://127.0.0.1:18080';
+const OUT = __ENV.OUT || '.';
 
 export const options = {
   discardResponseBodies: true,

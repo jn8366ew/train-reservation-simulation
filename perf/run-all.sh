@@ -19,6 +19,8 @@
 # 표준 출력에는 진행 상황만 한 줄씩 찍고, 자세한 출력은 결과 폴더의 run.log와 app.log로 보낸다.
 # 측정용 DB의 설정은 바꾸지 않는다. 설정은 읽어서 요약 파일에 적기만 한다.
 # 측정용 DB 컨테이너와 볼륨은 지우지 않는다(작업 규칙 9절). 시계 컨테이너(perf-clock)는 이 스크립트가 만들고 이름으로 지운다.
+# 본문 전체를 함수로 감싼다. bash는 스크립트를 읽어 가며 실행하므로, 도는 중에 파일이 바뀌면 그 실행이 깨진다. 함수는 호출 전에 끝까지 읽힌다.
+main() {
 set -u
 
 METHOD=${1:-}
@@ -810,3 +812,5 @@ sum "invalid repetitions:${INVALID:- none}"
 sum "completed: yes  finished=$(date '+%Y-%m-%d %H:%M:%S')"
 FINAL="run-all: finished - summary: $SUM"
 say "all done"
+}
+main "$@"

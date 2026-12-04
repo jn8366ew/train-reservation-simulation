@@ -3,7 +3,6 @@ package com.example.trainreservation.hold
 import com.example.trainreservation.payment.PaymentAttempt
 import com.example.trainreservation.payment.Reservation
 import com.example.trainreservation.payment.ReservationRepository
-import com.example.trainreservation.train.TrainRepository
 import org.springframework.stereotype.Component
 import java.time.Clock
 
@@ -11,7 +10,7 @@ import java.time.Clock
 // 호출자의 트랜잭션 안에서, 선점 행을 잠근 뒤에 부른다.
 @Component
 class TransitionWriter(
-	private val trains: TrainRepository,
+	private val seatStock: SeatStock,
 	private val reservations: ReservationRepository,
 	private val clock: Clock,
 ) {
@@ -24,11 +23,7 @@ class TransitionWriter(
 		}
 		when (transition.stockEffect) {
 			StockEffect.NONE -> Unit
-			StockEffect.RELEASE -> {
-				val train = trains.findByIdForUpdate(hold.trainId)
-					?: error("선점 ${hold.id}의 열차 ${hold.trainId}가 없다")
-				train.availableSeats += hold.seats
-			}
+			StockEffect.RELEASE -> seatStock.release(hold)
 			// 확정 수량은 CONFIRMED 선점의 합이라 열차 행에 따로 적지 않는다(명세 I1). 예약만 만든다(명세 I6).
 			StockEffect.CONFIRM -> reservations.save(Reservation(holdId = hold.id!!, createdAt = clock.instant()))
 		}

@@ -3,9 +3,9 @@ package com.example.trainreservation.web
 import com.example.trainreservation.hold.HoldCreation
 import com.example.trainreservation.hold.HoldRejection
 import com.example.trainreservation.hold.HoldService
+import com.example.trainreservation.hold.SeatStock
 import com.example.trainreservation.payment.PaymentService
 import com.example.trainreservation.payment.ReservationQueryService
-import com.example.trainreservation.train.TrainRepository
 import org.springframework.http.ResponseEntity
 import org.springframework.http.converter.HttpMessageNotReadableException
 import org.springframework.web.bind.annotation.ExceptionHandler
@@ -55,16 +55,16 @@ class RequestBodyAdvice {
 
 @RestController
 class TrainController(
-	private val trains: TrainRepository,
+	private val seatStock: SeatStock,
 	private val holds: HoldService,
 ) {
 
 	// 잔여 좌석 조회는 누가 묻든 답이 같아 사용자 ID를 받지 않는다.
 	@GetMapping("/trains/{id}")
 	fun availableSeats(@PathVariable id: Long): ResponseEntity<Any> =
-		trains.findById(id)
-			.map<ResponseEntity<Any>> { ResponseEntity.ok(TrainBody(it.id!!, it.availableSeats)) }
-			.orElseGet { trainNotFoundResponse() }
+		seatStock.available(id)
+			?.let { ResponseEntity.ok<Any>(TrainBody(id, it)) }
+			?: trainNotFoundResponse()
 
 	@PostMapping("/trains/{id}/holds")
 	fun createHold(

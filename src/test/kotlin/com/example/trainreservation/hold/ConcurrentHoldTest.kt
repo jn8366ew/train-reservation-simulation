@@ -10,6 +10,7 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.jdbc.core.JdbcTemplate
 import java.util.UUID
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 // 설정값(좌석 수, 요청 수, 반복 수)은 실험 2 문서 3~4절의 값이다.
@@ -87,6 +88,44 @@ abstract class ConcurrentHoldTest {
 		}
 		assertTrue(holdIds.none { it == null } && holdIds.toSet().size == 1, "모든 응답이 같은 선점이어야 한다: $summary")
 		assertNoExceptions(results, summary)
+	}
+
+	// 설정값은 실험 2 문서 3절의 "선점 생성과 선점 취소" 행이다. 생성 수는 실행 순서에 따라 달라지므로 단언하지 않는다.
+	// 이 테스트의 통과를 "생성과 취소의 경합을 확인했다"로 적지 않는다. 실제로 겹쳤는지는 확인하지 않는다.
+	// 겹치는 경로는 순서를 통제한 테스트(CancelLockWaitTest 등)가 맡는다.
+	@RepeatedTest(20)
+	fun `12절 선점 생성과 선점 취소, I1 - 같은 열차에서 생성과 취소가 동시에 일어나도 수량이 보존된다`() {
+		val train = newTrain(totalSeats = 10)
+		val owners = (1..6).map { "user-" + UUID.randomUUID() }
+		val existing = owners.map { owner ->
+			val created = service.create(owner, train.id!!, seats = 1, requestKey = "key-1")
+			owner to assertIs<HoldCreation.Created>(created).hold.id!!
+		}
+		val initialAvailable = availableSeats(train)
+		assertEquals(4, initialAvailable)
+		val newUsers = (1..8).map { "user-" + UUID.randomUUID() }
+
+		val cancels = existing.map { (owner, holdId) -> { service.cancel(owner, holdId) as Any } }
+		val creates = newUsers.map { newUser -> { service.create(newUser, train.id!!, seats = 1, requestKey = "key-1") as Any } }
+		val results = runConcurrently(cancels + creates)
+
+		val summary = results.map { it.fold(onSuccess = { r -> r::class.simpleName }, onFailure = { e -> e::class.simpleName }) }
+			.groupingBy { it }.eachCount().toString()
+		val failures = results.mapNotNull { it.exceptionOrNull() }
+		assertTrue(failures.isEmpty(), "워커 스레드 예외 ${failures.size}건: $summary\n첫 예외: ${failures.firstOrNull()}")
+		results.take(cancels.size).forEach { assertIs<HoldCancellation.Cancelled>(it.getOrThrow(), summary) }
+
+		val returned = count(
+			"select coalesce(sum(seats), 0) from hold where train_id = ? and status = 'CANCELLED'",
+			train.id!!,
+		)
+		val newlyHeld = count(
+			"select coalesce(sum(seats), 0) from hold where train_id = ? and status = 'ACTIVE' and user_id in (${newUsers.joinToString { "?" }})",
+			train.id!!, *newUsers.toTypedArray(),
+		)
+		val available = availableSeats(train)
+		assertEquals(initialAvailable + returned - newlyHeld, available, summary)
+		assertTrue(available >= 0, "판매 가능 수량이 음수다: $available, $summary")
 	}
 
 	private fun newTrain(totalSeats: Int): Train =

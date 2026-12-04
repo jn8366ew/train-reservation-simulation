@@ -107,6 +107,37 @@ abstract class HoldCreationTest {
 		assertEquals(8, availableSeats(train))
 	}
 
+	@Test
+	fun `12절 거절 사유 - 한도 초과와 재고 부족이 함께면 USER_LIMIT_EXCEEDED로 거절한다`() {
+		val train = newTrain(totalSeats = 4)
+		assertIs<HoldCreation.Created>(service.create(user, train.id!!, seats = 4, requestKey = "k1"))
+
+		// 보유 4석 + 요청 1석은 한도(4석)를 넘고, 잔여 0석은 요청 1석보다 적다.
+		val result = service.create(user, train.id!!, seats = 1, requestKey = "k2")
+
+		assertEquals(HoldCreation.Rejected(HoldRejection.USER_LIMIT_EXCEEDED), result)
+		assertEquals(listOf(4), holdsOf(user).map { it.seats })
+		assertEquals(0, availableSeats(train))
+	}
+
+	// 지금 방식에서는 이 테스트로 "기존 선점 조회를 열차로 좁히는" 변형을 잡지 못한다. 저장이 검사보다 앞이라
+	// 좁힌 조회를 지나도 저장에서 고유 제약 위반이 나고, HoldService가 findExisting으로 같은 판정을 낸다.
+	// 조건부 UPDATE 방식처럼 재고 판정이 저장보다 앞설 때 그 변형을 잡는다.
+	@Test
+	fun `12절 열차 또는 수량이 다른 요청, 거절 사유 - 매진된 다른 열차에 같은 요청 키로 요청하면 요청 키 충돌로 거절한다`() {
+		val trainA = newTrain(totalSeats = 10)
+		val trainB = newTrain(totalSeats = 1)
+		assertIs<HoldCreation.Created>(service.create(user, trainA.id!!, seats = 1, requestKey = "k1"))
+		assertIs<HoldCreation.Created>(service.create("user-" + UUID.randomUUID(), trainB.id!!, seats = 1, requestKey = "k1"))
+
+		val result = service.create(user, trainB.id!!, seats = 1, requestKey = "k1")
+
+		assertEquals(HoldCreation.Rejected(HoldRejection.REQUEST_KEY_CONFLICT), result)
+		assertEquals(listOf(trainA.id), holdsOf(user).map { it.trainId })
+		assertEquals(9, availableSeats(trainA))
+		assertEquals(0, availableSeats(trainB))
+	}
+
 	private fun newTrain(totalSeats: Int): Train =
 		trains.save(Train(totalSeats = totalSeats, availableSeats = totalSeats, unitPrice = 50_000))
 

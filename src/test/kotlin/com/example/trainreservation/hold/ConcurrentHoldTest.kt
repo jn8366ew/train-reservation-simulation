@@ -1,16 +1,12 @@
 package com.example.trainreservation.hold
 
-import com.example.trainreservation.TestcontainersConfiguration
 import com.example.trainreservation.support.InvariantCheck
-import com.example.trainreservation.support.TestClockConfiguration
 import com.example.trainreservation.support.runConcurrently
 import com.example.trainreservation.train.Train
 import com.example.trainreservation.train.TrainRepository
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.RepeatedTest
 import org.springframework.beans.factory.annotation.Autowired
-import org.springframework.boot.test.context.SpringBootTest
-import org.springframework.context.annotation.Import
 import org.springframework.jdbc.core.JdbcTemplate
 import java.util.UUID
 import kotlin.test.assertEquals
@@ -19,9 +15,8 @@ import kotlin.test.assertTrue
 // 설정값(좌석 수, 요청 수, 반복 수)은 실험 2 문서 3~4절의 값이다.
 // 판정은 DB에 남은 값과 공용 검사로 한다. 같은 요청 키 상황만 "모든 응답이 같은 선점"을 위해 응답을 본다.
 // 반복마다 전용 열차와 사용자 ID를 새로 만든다. 테스트 메서드의 트랜잭션 롤백에 의존하지 않는다.
-@Import(TestcontainersConfiguration::class, TestClockConfiguration::class, InvariantCheck::class)
-@SpringBootTest
-class ConcurrentHoldTest {
+// 두 생성 방식에 같은 테스트를 돌리려고 방식마다 하위 클래스를 둔다(작업 규칙 6절, ADR 0009).
+abstract class ConcurrentHoldTest {
 
 	@Autowired
 	lateinit var service: HoldService

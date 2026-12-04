@@ -1,25 +1,20 @@
 package com.example.trainreservation.hold
 
-import com.example.trainreservation.TestcontainersConfiguration
 import com.example.trainreservation.support.InvariantCheck
 import com.example.trainreservation.support.TestClock
-import com.example.trainreservation.support.TestClockConfiguration
 import com.example.trainreservation.train.Train
 import com.example.trainreservation.train.TrainRepository
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
-import org.springframework.boot.test.context.SpringBootTest
-import org.springframework.context.annotation.Import
 import java.time.Instant
 import java.util.UUID
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 
 // 테스트 메서드의 트랜잭션 롤백에 의존하지 않는다(작업 규칙 6절). 테스트마다 전용 열차와 사용자를 만든다.
-@Import(TestcontainersConfiguration::class, TestClockConfiguration::class, InvariantCheck::class)
-@SpringBootTest(properties = ["logging.level.org.hibernate.SQL=debug"])
-class HoldCreationTest {
+// 두 생성 방식에 같은 테스트를 돌리려고 방식마다 하위 클래스를 둔다(작업 규칙 6절, ADR 0009).
+abstract class HoldCreationTest {
 
 	@Autowired
 	lateinit var service: HoldService

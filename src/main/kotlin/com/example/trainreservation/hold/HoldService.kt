@@ -36,6 +36,7 @@ enum class HoldRejection {
 
 @Service
 class HoldService(
+	private val creator: HoldCreator,
 	private val transactions: HoldTransactions,
 	private val holds: HoldRepository,
 	private val clock: Clock,
@@ -45,11 +46,11 @@ class HoldService(
 	// 트랜잭션을 걸지 않는다. 이유는 둘이다.
 	// 1. 같은 요청 키의 동시 요청은 저장에서 고유 제약 위반이 된다. PostgreSQL은 위반이 난 트랜잭션에서 더 이상 조회를 받지 않으므로
 	//    다시 조회는 그 트랜잭션이 끝난 뒤 새 트랜잭션에서 해야 한다.
-	// 2. 검사에서 거절할 때 HoldTransactions.create는 롤백만 표시하고 정상 반환한다. 바깥에 트랜잭션이 또 있으면
+	// 2. 검사에서 거절할 때 생성 구현의 트랜잭션은 롤백만 표시하고 정상 반환한다. 바깥에 트랜잭션이 또 있으면
 	//    바깥이 커밋할 때 UnexpectedRollbackException이 난다.
 	fun create(userId: String, trainId: Long, seats: Int, requestKey: String): HoldCreation =
 		try {
-			transactions.create(userId, trainId, seats, requestKey)
+			creator.create(userId, trainId, seats, requestKey)
 		} catch (e: DataIntegrityViolationException) {
 			if (!isRequestKeyViolation(e)) throw e
 			transactions.findExisting(userId, trainId, seats, requestKey)

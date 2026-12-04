@@ -61,6 +61,17 @@ abstract class HoldCreationTest {
 	}
 
 	@Test
+	fun `12절 거절 사유, 8절 읽기 단계 2 - 없는 열차로 선점을 요청하면 TRAIN_NOT_FOUND로 거절하고 선점을 만들지 않는다`() {
+		// 조건부 UPDATE 방식의 쓰기 트랜잭션은 열차 없음을 판정하지 않는다. 읽기 단계의 판정이 틀리면 외래 키 오류가 그대로 던져진다.
+		val missingTrainId = Long.MAX_VALUE
+
+		val result = service.create(user, missingTrainId, seats = 1, requestKey = "k1")
+
+		assertEquals(HoldCreation.Rejected(HoldRejection.TRAIN_NOT_FOUND), result)
+		assertEquals(0, holdsOf(user).size)
+	}
+
+	@Test
 	fun `H1 조건 불충족, 12절 부분 판매 없음 - 판매 가능 수량이 부족하면 거절한다`() {
 		val train = newTrain(totalSeats = 2)
 

@@ -6,3 +6,6 @@ package com.example.trainreservation.hold
 interface HoldCreator {
 	fun create(userId: String, trainId: Long, seats: Int, requestKey: String): HoldCreation
 }
+
+// 명세 I2: 한도에 드는 것은 ACTIVE, PAYING, CONFIRMED 선점이다. 두 생성 방식이 함께 쓴다.
+internal val SEAT_OWNING_STATUSES = listOf(HoldStatus.ACTIVE, HoldStatus.PAYING, HoldStatus.CONFIRMED)

@@ -233,6 +233,23 @@
       - (d) 테스트 속성으로 `spring.datasource.hikari.transaction-isolation=TRANSACTION_SERIALIZABLE`을 주면 격리 수준 확인이 실패했다(실제 `serializable`).
       - 열차가 다른 같은 요청 키는 틀리게 바꿔 확인하지 않았다. 지금 방식은 저장이 검사보다 앞이라 기존 선점 조회를 열차로 좁혀도 고유 제약과 `findExisting`이 가린다. 9-1d에서 확인한다.
     - 기록: (나)의 열차 행 잠금 조회는 SQL 로그에서 `select … from train t1_0 where t1_0.id=? for no key update of t1_0`였다. 관측 구문은 `from train t1_0 where t1_0.id=$1 for no key update`다
+  - [x] 9-1d 조건부 UPDATE 방식(`ConditionalUpdateHoldCreator`, `ConditionalUpdateReads`, `ConditionalUpdateWrites`), 새 방식의 하위 클래스 둘, (가), 없는 열차 테스트(두 방식, 명세 12절 거절 사유 표에 한 줄, 작업 규칙 6절 표, ADR 0009 변경 이력), `SEAT_OWNING_STATUSES`를 두 구현이 함께 쓰는 자리로 옮김
+    - 기록: 권고 락을 넣기 전 구현에서 새 방식의 같은 사용자 동시 선점(I2)이 20회 모두 실패했다(`{Created=8}`, 기대 2). 같은 실행의 다른 동시성 테스트 40개는 앞 반복이 남긴 I2 위반을 끝의 공용 검사가 잡아 함께 실패했다. 권고 락을 넣은 뒤 새 방식의 동시성 테스트 80개가 모두 통과했다
+    - 기록: 틀리게 바꾼 확인 다섯. 하나씩 바꿔 돌리고 바로 되돌렸다.
+      - (a) 조건부 UPDATE에서 `and available_seats >= :seats`를 빼면, 초과 판매가 20회 모두와 생성·취소가 1회 실패했다. 실패한 단언은 워커 스레드 예외 없음이었다(`DataIntegrityViolationException`, 스키마의 `train_available_seats_check`). (가)는 관측을 지나 워커 결과를 받는 단계에서 같은 예외로 실패했다. 보존식이나 잔여 단언까지 가지 않았다. 이 변형을 잡은 것은 테스트의 기대값보다 먼저 스키마의 검사 제약이다
+      - (b) 읽기 단계의 한도에서 요청 수량을 더하지 않으면, 거절 우선순위만 실패했다(기대 `USER_LIMIT_EXCEEDED`, 실제 `NOT_ENOUGH_SEATS`)
+      - (c) 읽기 단계의 기존 선점 조회를 요청받은 열차로 좁히면, 열차가 다른 같은 요청 키 테스트를 뺀 8개는 모두 통과했다(변형이 살아남음). 그 테스트를 넣으면 그 테스트만 실패했다(기대 `REQUEST_KEY_CONFLICT`, 실제 `NOT_ENOUGH_SEATS`). 검출의 전제: 이 픽스처는 재고 판정이 선점 INSERT보다 앞설 때만 변형을 잡는다
+      - (d) 권고 락과 합계를 한 문장(`select coalesce(sum(h.seats), 0) from pg_advisory_xact_lock(...) l cross join hold h ...`)으로 합치면, 두 번 돌려 두 번 모두 같은 사용자 동시 선점이 20회 모두 실패했다(`{Created=8}`, 기대 2). 나머지 40개는 공용 검사의 I2 위반으로 함께 실패했다
+      - (e) 읽기 단계의 열차 없음 판정을 빼면(없으면 잔여를 `Int.MAX_VALUE`로 봄), 없는 열차 테스트가 결과 단언 전에 예외로 실패했다(`DataIntegrityViolationException`, `hold_train_id_fkey`, 선점 INSERT에서)
+    - 기록: SQL 로그와 트랜잭션 관리자 로그(이 확인 실행에서만 켰다). 생성 요청 하나에서 차례가 아래와 같았다
+      - 읽기: `ConditionalUpdateReads.read` 읽기 전용 트랜잭션 시작 → 읽기 한 문장(`JdbcTemplate`, `from (select 1) as one left join hold … left join train …`) → 커밋 → EntityManager 닫힘
+      - 쓰기: 그 뒤에 `ConditionalUpdateWrites.create` 트랜잭션 시작 → `select 1 from pg_advisory_xact_lock(?, ?)` → `insert into hold …` → `select coalesce(sum(h1_0.seats),0) from hold h1_0 where …` → `update train set available_seats = available_seats - ? where id = ? and available_seats >= ?` → 커밋. 권고 락과 합계는 다른 문장이다
+      - 한도 초과 거절에서 "Transactional code has requested rollback"과 롤백이 나갔다. 재고 부족으로 쓰기에서 롤백되는 경로는 (가)가 지나며, (가)는 거절과 U의 선점 0건으로 확인했다(트랜잭션 로그는 켜지 않았다)
+      - 읽기 단계에서 끝난 요청(재전송, 요청 키 충돌, 재고 부족, 열차 없음)은 쓰기 트랜잭션을 시작하지 않았다(9개 테스트에서 읽기 14번, 쓰기 8번)
+      - 읽기 문장은 `JdbcTemplate`이라 Hibernate SQL 로그에 나오지 않는다. 테스트 코드에는 Hibernate SQL 로그만 남겼다
+    - 기록: 연결 대여가 겹치지 않음. 트랜잭션 관리자 로그에서 읽기 트랜잭션의 EntityManager 닫힘이 쓰기 트랜잭션 시작보다 앞이었다. 실행 확인으로 `spring.datasource.hikari.maximum-pool-size=1`, `connection-timeout=1000`을 주고 새 방식의 선점 생성 테스트 9개를 돌려 모두 통과했다(HikariConfig 로그에서 `maximumPoolSize 1` 확인). 대조로 조정 메서드에 `@Transactional`, 쓰기에 `REQUIRES_NEW`를 붙여 일부러 겹치게 하면 쓰기까지 가는 6개가 `CannotCreateTransactionException`으로 실패했다. 한계: 이 확인은 겹침만 잡는다. 조정 메서드에 트랜잭션이 붙어 읽기와 쓰기가 한 트랜잭션에 합류하는 잘못은 풀 크기 1에서도 통과하며, 그것은 트랜잭션 관리자 로그의 "Creating new transaction" 두 번으로 본다
+    - 기록: (가)의 관측 구문은 조건부 UPDATE의 앞부분 `update train set available_seats`다(SQL 로그의 실제 문장에서 골랐다)
+    - SQL 로그 확인 결과는 9-2에서 실험 6 문서로 옮긴다
 - [ ] 9-2 측정: `perf/`의 변경(방식 인자, 1,000석 열차, 처음부터 매진된 상태, 표본용 실행), 같은 날 두 방식의 측정, 실험 6 문서의 결과와 판정
 
 ## 후속 (9단계 뒤)

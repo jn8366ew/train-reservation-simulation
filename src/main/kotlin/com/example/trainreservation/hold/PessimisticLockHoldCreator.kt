@@ -56,9 +56,4 @@ class PessimisticLockHoldCreator(
 		TransactionAspectSupport.currentTransactionStatus().setRollbackOnly()
 		return HoldCreation.Rejected(reason)
 	}
-
-	private companion object {
-		// 명세 I2: 한도에 드는 것은 ACTIVE, PAYING, CONFIRMED 선점이다.
-		val SEAT_OWNING_STATUSES = listOf(HoldStatus.ACTIVE, HoldStatus.PAYING, HoldStatus.CONFIRMED)
-	}
 }

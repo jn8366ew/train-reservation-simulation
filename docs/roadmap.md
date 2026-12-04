@@ -2,7 +2,7 @@
 
 - 상태: 진행 중
 - 날짜: 2026-11-30
-- 기준: [ADR 0001](adr/0001-project-scope.md)의 1차 범위, 후속은 [ADR 0005](adr/0005-follow-up-branch-order.md), [ADR 0006](adr/0006-separate-process-mock-pg.md), [ADR 0007](adr/0007-mock-pg-fault-injection.md), [ADR 0008](adr/0008-concurrency-branch-and-measurement.md), [ADR 0009](adr/0009-conditional-update-hold-creation.md), [명세](spec/reservation-core.md)
+- 기준: [ADR 0001](adr/0001-project-scope.md)의 1차 범위, 후속은 [ADR 0005](adr/0005-follow-up-branch-order.md), [ADR 0006](adr/0006-separate-process-mock-pg.md), [ADR 0007](adr/0007-mock-pg-fault-injection.md), [ADR 0008](adr/0008-concurrency-branch-and-measurement.md), [ADR 0009](adr/0009-conditional-update-hold-creation.md), [ADR 0010](adr/0010-redis-seat-stock.md), [명세](spec/reservation-core.md)
 
 이 문서는 1차 범위와 후속의 진행 상황을 적는다. 규칙의 내용은 적지 않는다. 명세를 본다.
 
@@ -14,7 +14,7 @@
 
 **1차가 완료됐다.** ADR 0001의 완료 기준 네 항목을 아래 근거로 체크했다. 네 기준의 근거는 인스턴스가 하나라는 가정(명세 7절) 위에 있다.
 
-후속은 외부 연동 갈래부터 한다(ADR 0005). 6단계는 끝났다(ADR 0006의 완료 기준 네 항목). 7단계가 끝났다. 외부 연동 갈래는 여기서 멈추고 동시성 제어 갈래로 넘어왔다(ADR 0007). 8단계(ADR 0008)가 끝났다. 9단계는 DB 안의 조건부 UPDATE다(ADR 0009). 9단계가 끝났다(ADR 0009 완료 기준 대조는 [실험 6](experiments/06-conditional-update-hold-creation.md) 10절). 다음은 Redis 단계의 ADR이다.
+후속은 외부 연동 갈래부터 한다(ADR 0005). 6단계는 끝났다(ADR 0006의 완료 기준 네 항목). 7단계가 끝났다. 외부 연동 갈래는 여기서 멈추고 동시성 제어 갈래로 넘어왔다(ADR 0007). 8단계(ADR 0008)가 끝났다. 9단계는 DB 안의 조건부 UPDATE다(ADR 0009). 9단계가 끝났다(ADR 0009 완료 기준 대조는 [실험 6](experiments/06-conditional-update-hold-creation.md) 10절). 10단계는 선점 재고의 Redis 방식이다(ADR 0010). 결과가 어떻든 이 단계로 동시성 제어 갈래를 닫는다. 10-0(ADR 0010 채택과 문서 반영)이 끝났고, 구현은 아직 시작하지 않았다.
 
 ## 0단계. 준비
 
@@ -255,11 +255,20 @@
   - [x] 9-2b 두 방식의 본 측정(2026-12-04 15:39~16:01, Docker 가상 머신을 다시 시작하지 않은 한 구간, 커밋 febfdd2, 작업 트리 clean). 결과 폴더 `20261204-153917-pessimistic-lock`, `20261204-155046-conditional-update`(커밋하지 않는다). 중간 검토자가 유효로 판정했다(시계 판정 모두 통과, 불변 조건 위반 없음)
   - [x] 9-2c [실험 6](experiments/06-conditional-update-hold-creation.md) 문서: 결과, 판정(조건부 UPDATE는 기준 1·2 통과, 3 실패. 비관적 락은 기준 2·3 실패), 읽는 법의 한계, 추론, SQL 로그 확인(9절), ADR 0009 완료 기준 대조(10절). "성공 경로가 충분히 빨라졌는가"는 아니다(201 p99 1초 초과, 매진 2.61초)
 
-## 후속 (9단계 뒤)
+## 10단계. 후속 — 선점 재고의 Redis 방식 (동시성 제어 갈래)
 
-동시성 제어 갈래의 나머지(ADR 0008, 0009의 미정):
+질문: 성공 경로에서 열차 행을 고치지 않고 재고의 확보와 반환을 Redis에 맡기면, 같은 측정 구성에서 성공 처리율, 매진 시간, 201 p99가 앞뒤의 조건부 UPDATE 실행에 비해 어떻게 달라지는가. 초과 판매를 막는 안전 조건을 채운 구현인가.
 
-- Redis. 세부는 그 단계의 ADR에서 정한다. "확보"와 "반환"을 묶는 인터페이스도 그때 정한다
+기준은 [ADR 0010](adr/0010-redis-seat-stock.md)이다. 목표 장면과 기준 셋은 ADR 0008과 같다. 결과는 실험 7 문서에 둔다. 단계를 닫을 때 "안전 조건을 충족한 구현"과 "미해결 안전 문제가 있어 채택하지 않는 실험" 가운데 하나로 기록한다(ADR 0010 완료 기준).
+
+- [x] 10-0 문서: ADR 0010 채택, ADR 0009 상태 표시, ADR 목록, 명세 머리·2·4·6·8·10·12·13·14·16절, 작업 규칙 4·5·6·9절, 이 문서, 기준안 파일 삭제
+- [ ] 10-1 구현과 테스트: 의존성 추가(따로 승인), `RedisHoldCreator`와 `SeatStock`, Redis 스크립트, T1~T16, 세 방식의 공용 테스트, SQL 로그 확인, 되돌림의 판단의 완료 조건. 작업을 시작할 때 나눈다
+- [ ] 10-2 측정: `perf/redis-rebuild.sh`, `perf/run-all.sh`의 Redis 방식(따로 승인), 한 번 확인하고 기록할 것 넷, 세 실행(조건부 UPDATE → Redis 방식 → 조건부 UPDATE), 실험 7 문서의 결과와 판정, 닫는 규칙의 분류
+
+## 후속 (10단계 뒤)
+
+동시성 제어 갈래는 10단계로 닫는다(ADR 0010 승인 5). 남은 미정(ADR 0008, 0009, 0010):
+
 - 판매 행사 전체에 걸친 1인 한도
 
 동시성 제어 갈래에서 이번에 정하지 않은 것(ADR 0008의 미정). 필요해질 때 따로 정한다:

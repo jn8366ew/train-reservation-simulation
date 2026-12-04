@@ -2,7 +2,7 @@
 
 - 상태: 채택
 - 날짜: 2026-12-03
-- 관련 문서: [0008](0008-concurrency-branch-and-measurement.md), [명세](../spec/reservation-core.md) 5절, 8절, 12절, [실험 5](../experiments/05-hold-creation-throughput.md), 실험 6(9단계에서 만든다)
+- 관련 문서: [0008](0008-concurrency-branch-and-measurement.md), [명세](../spec/reservation-core.md) 5절, 8절, 12절, [실험 5](../experiments/05-hold-creation-throughput.md), [실험 6](../experiments/06-conditional-update-hold-creation.md)
 
 ## 배경
 
@@ -283,3 +283,4 @@
 - 2026-12-04: 9-2a 짧은 시험에서 관측된 시간 기록의 속도 차이와 불연속 때문에 시계 검사(시작 전, 실행마다, 실행 중)와 9-2b의 재개 조건, 묶음 규칙을 더했다.
 - 2026-12-04: 측정 장치를 바꿨다. k6를 Windows에서 직접 실행하고(v2.4.0), 시계 검사의 멈추는 조건을 Windows 쪽(달력 시각과 단조 경과 시간)으로 옮겼다. Docker 쪽 시각 차이는 DB 환경의 진단값으로 기록한다. 두 방식을 새 장치에서 다시 재고, 이전의 장치 합격은 이어받지 않는다.
 - 2026-12-04: 새 장치의 장치 합격 시험 통과, 정상 시계의 변동, 매진 시간의 k6 쪽과 서버 쪽 일치, k6 응답 시간의 눈금(약 0.5ms), 이어진 Docker 쪽 시계 이상을 "측정 장치"와 "시계 검사"에 관측으로 적었다. 임시 문턱값은 바꾸지 않았다.
+- 2026-12-04: 9단계 완료: 완료 기준 대조는 실험 6 10절.

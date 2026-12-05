@@ -38,3 +38,6 @@ out/
 
 ### Kotlin ###
 .kotlin
+
+### 검토자에게 넘기는 작업 자료(커밋하지 않는다) ###
+/docs/review-notes/

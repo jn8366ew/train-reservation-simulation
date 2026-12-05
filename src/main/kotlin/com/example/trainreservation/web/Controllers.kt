@@ -4,6 +4,7 @@ import com.example.trainreservation.hold.HoldCreation
 import com.example.trainreservation.hold.HoldRejection
 import com.example.trainreservation.hold.HoldService
 import com.example.trainreservation.hold.SeatStock
+import com.example.trainreservation.hold.SeatStoreUnavailableException
 import com.example.trainreservation.payment.PaymentService
 import com.example.trainreservation.payment.ReservationQueryService
 import org.springframework.http.ResponseEntity
@@ -65,6 +66,10 @@ class TrainController(
 		seatStock.available(id)
 			?.let { ResponseEntity.ok<Any>(TrainBody(id, it)) }
 			?: trainNotFoundResponse()
+
+	// 명세 16절 503: 잔여 조회에서 재고 저장소를 쓸 수 없음(Redis 방식). 이 예외에만 건다. 일반 DB 오류는 바꾸지 않는다.
+	@ExceptionHandler(SeatStoreUnavailableException::class)
+	fun seatStoreUnavailable(): ResponseEntity<Any> = seatStoreUnavailableResponse()
 
 	@PostMapping("/trains/{id}/holds")
 	fun createHold(

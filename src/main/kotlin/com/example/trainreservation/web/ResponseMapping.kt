@@ -62,6 +62,10 @@ fun headerRejectionResponse(rejection: HeaderRejection): ResponseEntity<Any> =
 
 fun trainNotFoundResponse(): ResponseEntity<Any> = reject(HttpStatus.NOT_FOUND, HoldRejection.TRAIN_NOT_FOUND.name)
 
+// 명세 16절: 재고 저장소를 쓸 수 없거나 믿을 수 없음(Redis 방식). 잔여 조회가 쓴다.
+fun seatStoreUnavailableResponse(): ResponseEntity<Any> =
+	reject(HttpStatus.SERVICE_UNAVAILABLE, HoldRejection.SEAT_STORE_UNAVAILABLE.name)
+
 private const val HOLD_NOT_FOUND = "HOLD_NOT_FOUND"
 
 private fun holdBody(hold: Hold) = HoldBody(hold.id!!, hold.trainId, hold.seats, hold.status, hold.expiresAt)

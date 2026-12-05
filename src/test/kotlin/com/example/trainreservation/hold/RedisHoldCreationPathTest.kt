@@ -12,9 +12,13 @@ import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 import org.springframework.context.annotation.Import
 import org.springframework.data.redis.core.StringRedisTemplate
 import org.springframework.jdbc.core.JdbcTemplate
+import org.springframework.test.json.JsonCompareMode
+import org.springframework.test.web.servlet.MockMvc
+import org.springframework.test.web.servlet.get
 import org.testcontainers.containers.GenericContainer
 import java.util.UUID
 import kotlin.test.assertEquals
@@ -22,11 +26,15 @@ import kotlin.test.assertIs
 import kotlin.test.assertNull
 
 // 명세 12절 "Redis 방식의 재고" 가운데 선점 생성의 요청 수준 상황이다(ADR 0010 T9, T11, T15·T16의 생성 부분, 되돌림의 결과).
-// Redis 방식에만 있는 경로라 이 방식에만 돌린다(작업 규칙 6절). 잔여 조회와 반환은 10-1c2에서 다룬다.
+// Redis 방식에만 있는 경로라 이 방식에만 돌린다(작업 규칙 6절). T15의 잔여 조회 단언은 10-1c2에서 HTTP로 더했다.
 // 판매 가능 수량은 Redis의 잔여(R)로 읽는다. 끝에 공용 불변 조건 검사(Redis 방식 식)를 실행한다.
 @Import(TestcontainersConfiguration::class, RedisTestcontainersConfiguration::class, TestClockConfiguration::class, InvariantCheck::class)
 @SpringBootTest(properties = ["reservation.hold-creation=redis", "logging.level.org.hibernate.SQL=debug"])
+@AutoConfigureMockMvc
 class RedisHoldCreationPathTest {
+
+	@Autowired
+	lateinit var mvc: MockMvc
 
 	@Autowired
 	lateinit var service: HoldService
@@ -114,7 +122,7 @@ class RedisHoldCreationPathTest {
 	}
 
 	@Test
-	fun `12절 Redis 방식의 재고 - 확보 스크립트가 차감 뒤 오류로 멈추면 그 요청과 재구성 전의 요청을 SEAT_STORE_UNAVAILABLE로 거절한다(T15, 생성)`() {
+	fun `12절 Redis 방식의 재고 - 확보 스크립트가 차감 뒤 오류로 멈추면 그 요청과 재구성 전의 선점 요청·잔여 조회를 SEAT_STORE_UNAVAILABLE로 거절한다(T15)`() {
 		// 확보의 쓰기 순서(차감 → 기록)에서 기록 명령을 막아 첫 쓰기 뒤에 멈추게 한다(10-1b의 RedisIncompleteRunTest와 같은 방법).
 		val train = newTrain(totalSeats = 10)
 		deny("hset")
@@ -127,16 +135,24 @@ class RedisHoldCreationPathTest {
 		// 기록 없는 차감이 남는다. 덜 파는 쪽이다(쓰기 순서).
 		assertEquals("7", fixture.stock(train.id!!))
 
-		// 권한을 되돌려도 재구성 전까지 받지 않는다.
+		// 권한을 되돌려도 재구성 전까지 선점 요청과 잔여 조회를 받지 않는다.
 		restoreAcl()
 		val second = service.create(user, train.id!!, seats = 3, requestKey = "k2")
 
 		assertEquals(HoldCreation.Rejected(HoldRejection.SEAT_STORE_UNAVAILABLE), second)
 		assertEquals(0, holdsOf(user).size)
+		mvc.get("/trains/${train.id}").andExpect {
+			status { isServiceUnavailable() }
+			content { json("""{"code": "SEAT_STORE_UNAVAILABLE"}""", JsonCompareMode.STRICT) }
+		}
 
 		fixture.reset(train.id!! to "10")
 		assertIs<HoldCreation.Created>(service.create(user, train.id!!, seats = 3, requestKey = "k3"))
 		assertEquals("7", fixture.stock(train.id!!))
+		mvc.get("/trains/${train.id}").andExpect {
+			status { isOk() }
+			content { json("""{"trainId": ${train.id}, "availableSeats": 7}""", JsonCompareMode.STRICT) }
+		}
 	}
 
 	@Test

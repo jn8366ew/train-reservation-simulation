@@ -1,6 +1,7 @@
 package com.example.trainreservation.hold
 
 import com.example.trainreservation.train.TrainRepository
+import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression
 import org.springframework.stereotype.Component
 
 // 반환과 잔여 조회를 방식별 구현으로 바꿔 끼우는 자리다(ADR 0010). 확보와 되돌림은 방식마다 트랜잭션과의 관계가 달라 여기에 두지 않는다.
@@ -15,7 +16,9 @@ interface SeatStock {
 
 // 비관적 락 방식과 조건부 UPDATE 방식이 함께 쓰는 구현이다. 판매 가능 수량을 열차 행에 둔다.
 // 호출자의 트랜잭션 경계를 그대로 쓰려고 @Transactional을 달지 않는다.
+// Redis 방식에서는 만들지 않는다(RedisSeatStock). @ConditionalOnProperty는 "이 값이 아닐 때"를 표현하지 못해 식으로 쓴다.
 @Component
+@ConditionalOnExpression("'\${reservation.hold-creation:pessimistic-lock}' != 'redis'")
 class TrainRowSeatStock(
 	private val trains: TrainRepository,
 ) : SeatStock {

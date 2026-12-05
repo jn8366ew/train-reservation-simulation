@@ -262,7 +262,7 @@
 기준은 [ADR 0010](adr/0010-redis-seat-stock.md)이다. 목표 장면과 기준 셋은 ADR 0008과 같다. 결과는 실험 7 문서에 둔다. 단계를 닫을 때 "안전 조건을 충족한 구현"과 "미해결 안전 문제가 있어 채택하지 않는 실험" 가운데 하나로 기록한다(ADR 0010 완료 기준).
 
 - [x] 10-0 문서: ADR 0010 채택, ADR 0009 상태 표시, ADR 목록, 명세 머리·2·4·6·8·10·12·13·14·16절, 작업 규칙 4·5·6·9절, 이 문서, 기준안 파일 삭제
-- [ ] 10-1 구현과 테스트: 의존성 추가(따로 승인), `RedisHoldCreator`와 `SeatStock`, Redis 스크립트, T1~T16, 세 방식의 공용 테스트, SQL 로그 확인, 되돌림의 판단의 완료 조건. a~d 네 작업으로 나눴다(중간 검토자와 외부 검토자 승인)
+- [x] 10-1 구현과 테스트: 의존성 추가(따로 승인), `RedisHoldCreator`와 `SeatStock`, Redis 스크립트, T1~T16, 세 방식의 공용 테스트, SQL 로그 확인, 되돌림의 판단의 완료 조건. a~d 네 작업으로 나눴다(중간 검토자와 외부 검토자 승인). 이 표시는 Redis 방식의 안전 검증이 끝났다는 뜻이 아니다. 닫는 분류는 10-2에서 한다. 남은 미검증은 커밋 응답 유실(10-2), "완료 통지 없음", T8의 최초 연결 실패, 접근 빈의 보조 삭제, 쓰기 사이의 Lua 코드 오류, 실제 메모리 부족과 서버 중단이다
   - 작업을 가로지르는 조건. 이 목록이 조건의 기준이다. 메모리와 저장소 밖의 메모는 사본이다.
     1. 10-1d는 작업 규칙 3절 작업 순서의 한정된 예외다. 이미 구현한 동작에 대한 검증이므로 "의도한 이유로 실패 확인 → 구현"의 순서를 적용하지 않는다. 이 예외는 10-1d에만 해당하고 작업 규칙 파일은 고치지 않는다.
     2. 10-1c의 완료는 Redis 방식의 안전 검증 완료가 아니다. 10-1d가 끝나기 전에는 10-2 측정으로 넘어가지 않는다.
@@ -343,16 +343,50 @@
       - 기록: 넣은 보호 장치를 뺀 변형의 실패(위 한정된 예외). 확보를 건너뜀 → 초과 판매 20회 모두 실패(`Created=50`, 기대 ACTIVE 3). 쓰기 트랜잭션의 권고 락을 뺌 → 같은 사용자 20회 모두 실패(19회 `Created=8`, 1회 `Created=6`, 기대 2)
       - 기록: 틀리게 바꾼 확인. 상태 변경 없는 취소에서 반환 → T6 취소(재구성 뒤 R 12, 기대 10). Redis 방식의 잔여 조회가 `available_seats`를 읽음 → T10, 잔여 조회 Redis 200, T15 조회, T16 조회. 잔여 조회에서 Redis를 열차 확인보다 먼저 → 잔여 조회 Redis 404(503이 됨). 반환 실패(재고 키 없음)를 던짐 → T16 취소. 이미 반환됨을 비정상으로 → 반환 정책. 반환을 커밋 전에 바로 부름 → 실패 없음(이 단계에서는 결과가 같다. T7, 10-1d가 잡는다)
       - 기록: SQL 로그에서 Redis 방식의 취소·만료·결과 반영과 동시성 테스트에 열차 행의 UPDATE와 잠금 조회가 없다. 잔여 조회는 열차 존재를 `count(*)`로 먼저 읽는다
-  - [ ] 10-1d 장애와 순서 통제, 기록: T1, T7(테스트 DB에만 만드는 지연 트리거), T13(롤백 자체 실패), T8(Redis 일시 정지). 기록 셋(SQL 로그 확인, 되돌림 판단의 완료 조건, 트랜잭션 관리자와 pgjdbc 설정)
+  - [x] 10-1d 장애와 순서 통제, 기록: T1, T7(테스트 DB에만 만드는 지연 트리거), T13(롤백 자체 실패), T8(Redis 일시 정지). 기록 셋(SQL 로그 확인, 되돌림 판단의 완료 조건, 트랜잭션 관리자와 pgjdbc 설정)
     - 근거는 둘이다. 올바른 구현에 실제 장애를 넣은 결과가 첫째이고, 틀린 구현에서는 실패가 테스트로 드러난다는 것이 추가 근거다. 정상 실행에서 기대한 완료 상태와 콜백 기록(예: T1에서 `beforeCommit`이 불렸고 `afterCompletion`이 `STATUS_ROLLED_BACK`이다)이 관측됐는지 함께 남긴다
     - 닫는 규칙: 장애 주입이 의도한 경로를 지나지 않았다면(기대한 완료 상태와 콜백 기록이 관측되지 않으면) 테스트 통과만으로 닫지 않는다
     - 틀린 구현: T1은 `beforeCommit`을 무시하고 `STATUS_ROLLED_BACK`이면 되돌림 → R이 올라감. T13은 `STATUS_UNKNOWN`을 되돌림 허용 → R이 올라감. T7은 반환을 커밋 전으로 옮김 → DB 롤백에도 R이 올라감
     - T8 조건: 연결과 정상 호출이 성립한 뒤에 Redis를 정지한다. 완료 상한은 60초보다 충분히 짧은 고정값으로 두고, 검사 대상인 설정값에서 계산하지 않는다. 최초 연결 실패는 미검증 항목으로 남긴다
-    - 조건(10-1c2 검토): 반환 경로의 순서를 로그로 관측해 기록한다. DB 커밋 → Redis 반환 호출 → JDBC 연결의 반환. `afterCommit`의 Redis 호출이 연결을 쥔 채로 실행되는지 본다. 그렇다면 ADR 0010 "감수한 것"에 "반환의 Redis 호출 동안 DB 연결을 쥔다. Redis가 응답하지 않으면 반환 한 건이 명령 제한 시간만큼 연결을 붙잡는다"를 변경 이력과 함께 제안한다. 지금은 코드를 바꾸지 않는다
+    - 조건(10-1c2 검토, 10-1d 목록 검토로 고침): 반환 경로의 순서를 로그로 관측해 기록한다. DB 커밋 → Redis 반환 호출 → JDBC 연결의 반환. `afterCommit`의 Redis 호출이 연결을 쥔 채로 실행되는지 본다. ADR 0010 "감수한 것"에 새 줄을 더하지 않고 기존 줄을 고친다(풀 반환이 늦어질 수 있음, 점유 순서는 실제 구성에서 관측, 명령 제한 시간은 개별 명령의 제한이라 콜백 전체의 상한이 아님). 기록에서는 연결 점유의 순서가 관측됐다는 것과 전체 시간의 상한이 증명됐다는 것을 나눠 적는다. 지금은 코드를 바꾸지 않는다
     - 조건(10-1c2 검토): c2의 SQL 로그에 남은 잠금 없는 열차 조회 두 건이 어느 코드에서 나오는지 확인해 기록한다
+    - 조건(10-1d 목록 검토): 완료 기록은 운영 코드의 관측 로그로 본다. 결과 불명과 롤백 완료의 로그에 실행 번호와 함께 `beforeCommit` 호출 여부, `afterCompletion`의 원래 상태 또는 "통지 없음", 최종 분류를 남긴다. 콜백 시점의 증거로 `afterCompletion` 안에 DEBUG 로그를 둔다. 상태를 글로 보이는 함수는 관측용이고 분류 로직을 두 벌로 만들지 않는다. 테스트의 단언은 상태 값에만 건다
+    - 조건(10-1d 목록 검토): T1은 `beforeCommit`이 불렸고 원래 완료 상태가 `STATUS_ROLLED_BACK`이어야 닫는다. T13은 권고 락 대기, `beforeCommit` 없음과 실제 `STATUS_UNKNOWN`, 롤백 실패의 예외와 로그를 함께 남긴다. T7은 R과 반환 표시로 반환의 효과가 없음을 보고, 콜백이 불리지 않았다는 판단은 경로와 로그로 따로 한다. T8의 완료 상한은 고정 10초다(작업 규칙 6절의 한정된 예외). 10초가 보이는 것은 60초로 잘못 설정된 상태를 잡는다는 것이고, 정확히 1초가 적용됐다는 근거는 10-1b의 설정값 확인이다
+    - 조건(10-1d 목록 검토): "완료 통지 없음"(트랜잭션 시작 실패)의 실제 장애 주입은 미검증으로 남긴다. 재현 장치는 만들지 않는다
+    - 기록: 테스트 넷. `RedisCommitOutcomeTest`(T1, T13, T7. T1만 `RANDOM_PORT`의 실제 HTTP 포트로 부른다)와 `RedisPauseTest`(T8). 공용 장치는 `LockWaitObserver`(찾은 PID 반환, `terminate`, `awaitGone`), `RedisStockFixture.executions()`, 테스트 DB에만 만드는 지연 제약 트리거(함수 `test_wait_on_commit()`가 bigint 하나짜리 권고 락을 기다림)다. 트리거 설치 뒤 워커를 띄우고, 테스트 트랜잭션 롤백 → 워커 회수 → 트리거와 함수 삭제의 순서로 정리한다
+    - 기록: 의도한 경로의 증거(2026-12-05, 정상 구현).
+      - T1: 기다린 문장 `COMMIT`(후보 하나, 차단 PID가 테스트 연결), 관측 시점 R 7. 완료 기록 `beforeCommit=true, afterCompletion=STATUS_ROLLED_BACK, outcome=UNKNOWN`. 원인 `DataAccessResourceFailureException: Hibernate transaction: Unable to commit against JDBC Connection; FATAL: terminating connection due to administrator command`(억제된 `SQLException: Connection is closed`). 응답 500, R 7, 선점 없음, 실행 기록 RESERVED, `seat:valid` 1. T1은 DB가 실제로 롤백된 사례이고, 커밋 응답 유실(10-2의 한 번 확인)을 대신하지 않는다
+      - T13: 기다린 문장 `select 1 from pg_advisory_xact_lock($1, $2)`, 관측 시점 R 7. `afterCompletion` 안의 DEBUG가 `STATUS_UNKNOWN`, 완료 기록 `beforeCommit=false, afterCompletion=STATUS_UNKNOWN, outcome=UNKNOWN`. `TransactionInterceptor`의 "Application exception overridden by rollback exception"(원래 예외 `JpaSystemException`, 원인 `FATAL: terminating connection`). 결과 불명 예외의 원인은 `JpaSystemException: Unable to rollback against JDBC Connection` ← `SQLException: Connection is closed`
+      - T7: 기다린 문장 `COMMIT`. 취소는 `DataAccessResourceFailureException: Unable to commit against JDBC Connection`으로 끝났다. 선점 ACTIVE, R 8, 반환 표시 없음. 커밋이 예외로 끝나면 Spring은 `afterCommit`을 부르지 않는다(`processCommit`에서 커밋 성공 뒤에만 부름). 기록 1의 정상 취소에서는 같은 스레드의 COMMIT 응답 뒤에 반환 EVALSHA가 나온다
+      - T8: 정지 전 정상 생성 201. 정지 중 선점 요청 1022ms, 잔여 조회 1017ms, 둘 다 503. 생성은 결과 불명 경고의 원인 `QueryTimeoutException` ← `RedisCommandTimeoutException: Command timed out after 1 second(s)`. 조회는 처리된 예외(`SeatStoreUnavailableException`)의 원인 사슬에서 따로 같은 예외를 확인했다(테스트가 단언). 정지 중 재연결 로그 0건. 정지를 푼 뒤 새 요청 201, 정지 중 요청의 선점 없음, `available_seats` 10, `seat:valid` 1
+      - T8 관측값(단언하지 않음): 정지를 푼 뒤 R 4, 실행 기록 셋이 모두 RESERVED다. 정지 중 시간 초과한 확보가 풀린 뒤 실행된 것으로 보인다(S 4, Δ 2). 별도 연결의 PING은 서버가 돌아왔다는 확인으로만 썼다
+    - 기록: 틀리게 바꾼 확인(하나씩 바꿔 돌리고 원본과 해시가 같은지 확인하며 되돌림). 실제로 처음 실패한 단언.
+      1. M1 `beforeCommit`을 보지 않고 `STATUS_ROLLED_BACK`이면 되돌림 → T1의 R 단언(기대 7, 실제 10). T13·T7 통과
+      2. M2 예외면 분류와 무관하게 되돌리고 원래 예외를 던짐 → T1의 R 단언(기대 7, 실제 10), T13의 예외 종류 단언(기대 `HoldCreationOutcomeUnknownException`, 실제 `JpaSystemException`). 보조 관측으로 T13의 R 10, 실행 기록 UNDONE
+      3. M3 `STATUS_UNKNOWN`을 롤백 완료로 분류 → T13의 예외 종류 단언(실제 `JpaSystemException`, 롤백 완료 경로가 원래 예외를 다시 던짐). 보조 관측으로 R 10, 실행 기록 UNDONE. T1·T7 통과
+      4. M4 반환을 커밋 전에 바로 부름 → T7의 R 단언(기대 8, 실제 10). Redis가 정상인 조건이라 보조 관측에서 반환 표시 `1`도 생겼다. 선점은 ACTIVE
+      5. M5 Redis 시간 초과 뒤에도 DB 쓰기로 진행 → T8의 선점 요청 응답 단언(기대 503, 실제 201)
+      6. M6 시간 초과 때 신뢰 표시를 지움 → T8의 정지 뒤 요청 단언(기대 201, 실제 503). 정지 중의 삭제 호출은 시간 초과로 "지우지 못했다"(`invalidate=false`)를 기록했는데, 풀린 뒤 신뢰 표시가 없어져 있었다. 늦게 실행된 삭제로 판단한다. 이 경로는 정상 정책의 근거로 쓰지 않는다
+      7. M7 테스트 속성 `spring.data.redis.timeout=60s` → T8의 완료 상한(선점 요청이 10초 안에 끝나지 않음, 10.97초에 실패). 정지를 풀고 워커를 회수한 뒤 공용 검사와 초기화가 돌았다
+    - 기록 1(SQL 로그와 반환 경로). 재현: Git Bash에서 `LOGGING_LEVEL_ORG_POSTGRESQL=trace LOGGING_LEVEL_ORG_SPRINGFRAMEWORK_ORM_JPA=debug LOGGING_LEVEL_IO_LETTUCE_CORE_PROTOCOL=debug LOGGING_LEVEL_COM_EXAMPLE_TRAINRESERVATION_HOLD=debug ./gradlew test --tests "*.RedisSeatStockTest" --rerun`. 환경 변수의 로거 이름은 소문자로 바뀌어 클래스 단위로는 줄 수 없어 패키지 단위로 줬다. pgjdbc(JUL) 로그가 테스트 JVM에서 나오는 것을 먼저 확인했다(`FE=>` 1218줄, `<=BE` 1667줄)
+      - 정상 취소(T6)의 한 스레드 순서: `FE=> Bind(stmt=S_1)`·`Execute`(준비된 COMMIT) → `<=BE CommandStatus(COMMIT)` → `<=BE ReadyForQuery(I)` → `PgConnection setAutoCommit = true` → Lettuce `EVALSHA` 전송 → `NOSCRIPT` 응답 → `EVAL` 전송·응답 → `Closing JPA EntityManager after transaction`. 처음 반환에서는 콜백 안의 Redis 명령이 둘이었다
+      - 직접 관측(임시 기록용 테스트, 커밋하지 않고 지움): 반환 직전에 Redis를 정지하고 취소 스레드가 `afterCommit`(`RedisSeatStock.releaseAfterCommit`) 안에 있는 동안 읽었다. 읽기 앞뒤의 스택이 모두 콜백 안이었다. 다른 연결에서 CANCELLED가 보였고, Hikari 활성 연결 수 1(관측 연결은 풀 밖의 `DriverManagerDataSource`라 들지 않음), 그 연결의 `pg_stat_activity`는 `idle`, 마지막 문장 COMMIT이었다. 취소는 1015ms 걸렸고 끝난 뒤 활성 0
+      - 판단: 연결 점유 순서가 관측됐다. DB 커밋 → (연결을 쥔 채) Redis 반환 → 연결 반환이다. 전체 시간의 상한은 증명되지 않았다. 명령 제한 시간은 명령마다이고, 위처럼 콜백 안의 명령이 둘일 수 있다. ADR 0010 "감수한 것"의 해당 줄은 이 기준으로 고쳤다
+      - 잠금 없는 열차 조회 두 건의 출처: `PaymentTransactions.begin`의 `trains.findById`(결제 금액 계산, H7 테스트가 지남)와 `RedisSeatStockTest` T10의 끝 단언(`SimpleJpaRepository.findById`). 둘 다 열차 행을 바꾸지 않는다. 잔여 조회의 `select count(*) from train`은 열차 존재 확인이다
+      - 요청 하나의 두 연결 대여(읽기 단계, 쓰기 트랜잭션)는 겹치지 않는다. 같은 스레드에서 읽기 단계의 `Closing JPA EntityManager` 뒤에 쓰기 트랜잭션이 시작한다. T8의 정지 중 요청에는 `insert into hold`와 쓰기 트랜잭션이 없다
+    - 기록 2(되돌림 판단의 완료 조건). 재현: 위 환경 변수로 `./gradlew test --tests "*.RedisHoldCreationTest" --tests "*.RedisConcurrentHoldTest" --rerun`
+      - 롤백 완료로 분류된 쓰기 260건(T4 같은 요청 키 140건, 그 밖 120건)이 모두 같은 순서다: `FE=> Bind`·`Execute`(준비된 ROLLBACK) → `<=BE CommandStatus(ROLLBACK)` → `<=BE ReadyForQuery(I)`(트랜잭션 밖) → `setAutoCommit = true` → `afterCompletion` DEBUG(`STATUS_ROLLED_BACK`) → `Closing JPA EntityManager after transaction` → 분류 DEBUG(`beforeCommit=false, afterCompletion=STATUS_ROLLED_BACK, outcome=ROLLED_BACK`) → 되돌림 `EVALSHA`. 롤백 응답부터 EntityManager 닫힘까지 같은 연결에 `FE=>`가 없다(Parse·Bind·Execute 포함)
+      - ROLLBACK 직전의 `ReadyForQuery`는 23505가 난 140건이 `E`(실패한 트랜잭션 안), 나머지 120건이 `T`다. 23505는 모두 같은 스레드의 ROLLBACK보다 먼저다
+      - 연결 반환의 위치: Hibernate의 연결 처리 방식이 `DELAYED_ACQUISITION_AND_HOLD`라 연결은 EntityManager를 닫을 때 풀로 돌아간다. 직접 관측(임시 기록용 테스트)에서 쓰기 트랜잭션을 권고 락에서 기다리게 한 뒤 Redis를 정지하고 락을 풀었다. 스레드가 `undoAfterRollback` 안에 있는 동안 Hikari 활성 연결 수가 0이었다(읽기 앞뒤 스택 모두 되돌림 안). 자동 커밋 복원(`setAutoCommit = true`)은 Hibernate가 하고, Hikari의 연결 상태 재설정 로그는 나오지 않았다
+      - 관측값: 정지 중에 시간 초과한 되돌림은 풀린 직후 읽은 R(5)과 실행 기록(RESERVED)에서 반영이 보이지 않았다. 늦게 실행될 수 없다는 결론은 내리지 않는다
+    - 기록 3(최종 빈에서 읽은 설정, 임시 기록용 테스트): `JpaTransactionManager`, `rollbackOnCommitFailure=false`, `globalRollbackOnParticipationFailure=true`, `hibernate.connection.handling_mode=DELAYED_ACQUISITION_AND_HOLD`, `hibernate.connection.provider_disables_autocommit` 지정 없음, Hibernate 7.4.15.Final, Hikari `autoCommit=true`·`maximumPoolSize=10`, pgjdbc 42.7.14, PostgreSQL 18.7, 대여한 연결의 `autoCommit=true`
+    - 관측했으나 설명하지 못한 것: 정지 중에 시간 초과한 확보는 늦게 실행됐는데(T8의 R 4, 실행 기록 셋), 시간 초과한 되돌림은 풀린 직후에 반영이 보이지 않았다(기록 2의 R 5, RESERVED). 10-2에서 실험 7 문서로 옮긴다
+    - 미검증: T8의 최초 연결 실패, "완료 통지 없음"(코드 검토 근거: `afterCompletion`이 불리지 않으면 `completionStatus`가 null이라 `outcome()`이 UNKNOWN이다), 커밋 응답 유실(10-2)
+    - 완료 범위: T1, T7, T8, T13과 결과 불명 분류(500)의 테스트가 닫혔다. 운영 코드의 변경은 완료 기록의 관측 로그뿐이고 동작은 바뀌지 않았다. 전체 빌드 715/0
 - [ ] 10-2 측정: `perf/redis-rebuild.sh`, `perf/run-all.sh`의 Redis 방식(따로 승인), 한 번 확인하고 기록할 것 넷, 세 실행(조건부 UPDATE → Redis 방식 → 조건부 UPDATE), 실험 7 문서의 결과와 판정, 닫는 규칙의 분류
   - 조건: `ApplicationName` 설정과 `perf/run-all.sh`의 `JDBC_APP` 변경은 10-2의 측정 준비 작업으로 따로 먼저 커밋한다. 스크립트 변경은 그때 따로 승인받는다. 세 실행은 그 커밋에서 한다
   - 조건(측정 해석, 10-1c1 검토): 쓰기 트랜잭션을 시작하지 못한 경우도 결과 불명이라 확보가 남는다. 이 정책은 유지한다. 완료 통지가 없는데 예외 종류만 보고 되돌리지 않는다
+  - 조건(측정 해석, 10-1d 검토): 500과 Δ가 관측됐다는 것만으로 트랜잭션 시작 실패로 단정하지 않는다. 원인 로그와 완료 기록이 있어야 그 경로로 분류한다
   - 조건(측정 해석): 실행마다 500의 수, 503의 수, 최종 S, R, Δ(T − S − R)를 기록한다. 해석은 아래 규칙을 따른다.
 
     | 관측 | 해석 |

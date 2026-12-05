@@ -72,30 +72,37 @@ class RedisHoldCreator(
 	// ADR 0010 "되돌림의 판단": 프록시 호출을 빠져나온 뒤(정상 반환이든 예외든) 완료 기록으로 분류한다.
 	private fun writeAndSettle(execution: UUID, userId: String, trainId: Long, seats: Int, requestKey: String): HoldCreation {
 		// 기록 객체는 실행마다 새로 만들어 인자로 넘긴다. ThreadLocal을 쓰지 않는다.
-		val completion = WriteCompletion()
+		val completion = WriteCompletion(execution)
 		val result = try {
 			writes.create(userId, trainId, seats, requestKey, completion)
 		} catch (e: RuntimeException) {
 			when (completion.outcome()) {
 				// 응답은 예외에 따른다. 그대로 다시 던져 HoldService의 고유 제약 처리가 지금대로 동작하게 한다.
 				WriteOutcome.ROLLED_BACK -> {
+					logRolledBack(execution, completion)
 					undoAfterRollback(execution)
 					throw e
 				}
 				// 커밋된 뒤의 예외다. 확보를 유지한다.
 				WriteOutcome.COMMITTED -> throw e
-				WriteOutcome.UNKNOWN -> throw outcomeUnknown(execution, e)
+				WriteOutcome.UNKNOWN -> throw outcomeUnknown(execution, completion, e)
 			}
 		}
 		return when (completion.outcome()) {
 			WriteOutcome.COMMITTED -> result
 			// 롤백만 표시하고 정상 반환한 거절이다. 응답은 그 거절이다.
 			WriteOutcome.ROLLED_BACK -> {
+				logRolledBack(execution, completion)
 				undoAfterRollback(execution)
 				result
 			}
-			WriteOutcome.UNKNOWN -> throw outcomeUnknown(execution, null)
+			WriteOutcome.UNKNOWN -> throw outcomeUnknown(execution, completion, null)
 		}
+	}
+
+	// 관측용 기록이다(10-1d). 프록시를 빠져나온 뒤에 찍히므로 콜백이 불린 시점의 증거는 WriteCompletion의 debug 기록이다.
+	private fun logRolledBack(execution: UUID, completion: WriteCompletion) {
+		log.debug("쓰기 트랜잭션을 롤백 완료로 분류했다. 되돌림을 부른다: execution={}, {}", execution, completion.describe())
 	}
 
 	// ADR 0010 "되돌림의 결과". 롤백 완료로 분류한 뒤에만 부른다. 다시 부르지 않는다.
@@ -121,8 +128,8 @@ class RedisHoldCreator(
 
 	private fun unavailable() = HoldCreation.Rejected(HoldRejection.SEAT_STORE_UNAVAILABLE)
 
-	private fun outcomeUnknown(execution: UUID, cause: Throwable?): HoldCreationOutcomeUnknownException {
-		log.error("선점 생성 트랜잭션의 결과를 모른다. 확보를 유지한다: execution={}", execution, cause)
+	private fun outcomeUnknown(execution: UUID, completion: WriteCompletion, cause: Throwable?): HoldCreationOutcomeUnknownException {
+		log.error("선점 생성 트랜잭션의 결과를 모른다. 확보를 유지한다: execution={}, {}", execution, completion.describe(), cause)
 		return HoldCreationOutcomeUnknownException(execution, cause)
 	}
 
@@ -139,8 +146,8 @@ class HoldCreationOutcomeUnknownException(execution: UUID, cause: Throwable?) :
 enum class WriteOutcome { COMMITTED, ROLLED_BACK, UNKNOWN }
 
 // ADR 0010 "되돌림의 판단": 쓰기 트랜잭션의 beforeCommit 호출 여부와 afterCompletion의 상태를 적는다.
-// 콜백에서는 기록만 한다. DB 작업을 하지 않는다(전제 4).
-class WriteCompletion : TransactionSynchronization {
+// 콜백에서는 기록만 한다. DB 작업을 하지 않는다(전제 4). 실행 번호는 기록을 식별하는 데만 쓴다.
+class WriteCompletion(private val execution: UUID) : TransactionSynchronization {
 	private var beforeCommitCalled = false
 	private var completionStatus: Int? = null
 
@@ -150,13 +157,31 @@ class WriteCompletion : TransactionSynchronization {
 
 	override fun afterCompletion(status: Int) {
 		completionStatus = status
+		// 콜백이 불린 시점을 다른 로그(롤백 응답, 연결 반환)와 나란히 보려고 남긴다(10-1d 기록 2).
+		log.debug("쓰기 트랜잭션의 완료 통지: execution={}, afterCompletion={}", execution, statusName(status))
 	}
+
+	// 관측용이다. 분류는 outcome()만 한다. 원래 상태가 STATUS_UNKNOWN인 경우와 통지가 없어 분류만 UNKNOWN인 경우를 구분해 보인다.
+	fun describe(): String =
+		"beforeCommit=$beforeCommitCalled, afterCompletion=${completionStatus?.let(::statusName) ?: NO_NOTICE}, outcome=${outcome()}"
 
 	// 롤백 완료는 beforeCommit에 이르지 않았고 롤백 완료가 통지된 경우만이다. 콜백이 불리지 않았으면 결과 불명이다.
 	fun outcome(): WriteOutcome = when {
 		completionStatus == TransactionSynchronization.STATUS_COMMITTED -> WriteOutcome.COMMITTED
 		completionStatus == TransactionSynchronization.STATUS_ROLLED_BACK && !beforeCommitCalled -> WriteOutcome.ROLLED_BACK
 		else -> WriteOutcome.UNKNOWN
+	}
+
+	private companion object {
+		private val log = LoggerFactory.getLogger(WriteCompletion::class.java)
+		const val NO_NOTICE = "NONE(통지 없음)"
+
+		fun statusName(status: Int): String = when (status) {
+			TransactionSynchronization.STATUS_COMMITTED -> "STATUS_COMMITTED"
+			TransactionSynchronization.STATUS_ROLLED_BACK -> "STATUS_ROLLED_BACK"
+			TransactionSynchronization.STATUS_UNKNOWN -> "STATUS_UNKNOWN"
+			else -> "status=$status"
+		}
 	}
 }
 

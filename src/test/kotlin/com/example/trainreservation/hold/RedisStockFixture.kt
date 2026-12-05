@@ -42,4 +42,9 @@ class RedisStockFixture(private val redis: StringRedisTemplate) {
 	}
 
 	fun released(holdId: Long): String? = redis.opsForValue().get(RedisSeatStore.releasedKey(holdId))
+
+	// 실행 기록 전부의 상태(RESERVED, UNDONE). 되돌림이 없었음을 Redis 쪽에서 직접 본다(10-1d). 테스트 Redis에서만 KEYS를 쓴다.
+	fun executions(): Map<String, String?> =
+		redis.keys(RedisSeatStore.EXEC_KEY_PREFIX + "*")
+			.associate { it.removePrefix(RedisSeatStore.EXEC_KEY_PREFIX) to redis.opsForHash<String, String>().get(it, "state") }
 }

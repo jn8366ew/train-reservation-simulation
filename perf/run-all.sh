@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# 실험 6(ADR 0009) 9단계의 측정 전체를 사람 손 없이 한 번에 돌린다. 틀은 실험 5(ADR 0008)의 것이다.
-# 사용(Git Bash, 저장소 루트): bash perf/run-all.sh <pessimistic-lock|conditional-update> [short|rig-check]
+# 실험 7(ADR 0010) 10단계의 측정 전체를 사람 손 없이 한 번에 돌린다. 틀은 실험 5(ADR 0008), 실험 6(ADR 0009)의 것이다.
+# 사용(Git Bash, 저장소 루트): bash perf/run-all.sh <pessimistic-lock|conditional-update|redis> [short|rig-check]
 #   첫 인자는 선점 생성 방식이다. 애플리케이션에 --reservation.hold-creation=<방식>으로 넘긴다.
-#   둘째 인자가 없으면 본 측정이다.
+#     redis면 측정용 Redis(perf-redis, 127.0.0.1:16379)의 주소도 넘기고, 반복마다 perf/redis-rebuild.sh로 재고를 재구성한다.
+#   둘째 인자가 없으면 본 측정이다. 본 측정은 작업 트리가 깨끗하지 않으면 시작하지 않는다. short와 rig-check는 경고만 찍는다.
 #   short: 짧은 시험. 제어 흐름과 결과 생성을 확인한다. 값(5초, 천장 상한 초당 2,000건, 가상 사용자 200)은 아래에서 정한다.
 #     환경 변수로 받지 않는다. 손으로 넣은 값이 터미널에 남아 본 측정에 섞이지 않게 하려는 것이다.
 #     성능 합격을 보장하는 시험이 아니다. 실행 사이의 기다림(TIME_WAIT 확인)은 본 측정과 같은 코드로 돈다.
@@ -13,21 +14,30 @@
 #   멈추는 시계 조건은 Windows 쪽이다(달력 시각과 단조 경과 시간). Docker 쪽 시계는 DB 환경의 진단값으로 기록만 한다.
 # 결과: perf/results/<시각>-<방식>[-<둘째 인자>]/summary.txt 하나에 모은다. 요청별 기록과 표본 파일도 같은 폴더에 두고 커밋하지 않는다.
 #
-# 본 측정의 순서: 시작 전 확인(시계 검사 포함) -> 애플리케이션 시작 -> 예열 -> 천장 -> 몰리지 않을 때 -> 목표 장면 3번
-#   -> 처음부터 매진 -> 애플리케이션을 HikariCP 진단 설정으로 다시 시작 -> 예열 -> 표본용 실행
+# 본 측정의 순서: 시작 전 확인(시계 검사, 측정용 Redis 검사 포함) -> [시작, 예열 -> 천장 -> 종료 확인과 최종 검사]
+#   -> [다시 시작, 예열 -> 몰리지 않을 때 -> 종료 확인과 최종 검사] -> 목표 장면 3번(각각 같은 괄호) -> 처음부터 매진(같은 괄호)
+#   -> [HikariCP 진단 설정으로 다시 시작, 예열 -> 표본용 실행 -> 종료 확인과 최종 검사]
+# 실험 7에서 달라진 것(ADR 0010 "10단계의 측정", 로드맵 10-2의 조건):
+#   - 쓰기가 있는 실행(몰리지 않을 때, 목표 장면, 처음부터 매진, 표본용 실행)마다 애플리케이션을 내렸다가 다시 띄운다. 천장(GET만)은 시작 한 번 뒤 단계를 잇는다.
+#   - 한 반복의 끝: 부하 종료 -> 요청 정리(drain) -> 애플리케이션 종료 -> 실제 프로세스 종료와 기존 DB 세션·Redis 연결의 종료 확인
+#     (perf/redis-rebuild.sh check) -> 최종 S·R·Δ와 불변 조건의 기록과 판정. 다음 반복의 처음: 종료 확인 -> reset.sql -> (redis) 재구성 -> 시작 -> 예열.
+#     drain은 PostgreSQL 연결만 보므로 최종 값은 종료를 확인한 뒤에 읽는다. 종료를 확인하지 못하면 최종 검사를 끝낸 것으로 하지 않고 멈춘다.
+#   - 세 방식 모두 측정용 Redis를 띄워 두고 시작 전에 설정을 검사한다. redis 방식만 그 Redis를 쓴다.
+#   - 재시작마다 애플리케이션 로그를 따로 남긴다(app-<반복>.log). 원인 로그는 실행 번호별 사건 수로 센다.
 # 8-2의 측정 2(성공 경로의 한계)는 하지 않는다(ADR 0009).
-# 표준 출력에는 진행 상황만 한 줄씩 찍고, 자세한 출력은 결과 폴더의 run.log와 app.log로 보낸다.
-# 측정용 DB의 설정은 바꾸지 않는다. 설정은 읽어서 요약 파일에 적기만 한다.
-# 측정용 DB 컨테이너와 볼륨은 지우지 않는다(작업 규칙 9절). 시계 컨테이너(perf-clock)는 이 스크립트가 만들고 이름으로 지운다.
+# 표준 출력에는 진행 상황만 한 줄씩 찍고, 자세한 출력은 결과 폴더의 run.log와 app-*.log로 보낸다.
+# 측정용 DB의 설정은 바꾸지 않는다. 설정은 읽어서 요약 파일에 적기만 한다. 측정용 Redis도 설정을 읽어 검사만 한다.
+# 측정용 DB 컨테이너와 볼륨은 지우지 않는다(작업 규칙 9절). 측정용 Redis(perf-redis)는 없으면 만들고 지우지 않는다(볼륨 없음, ADR 0010).
+# 시계 컨테이너(perf-clock)는 이 스크립트가 만들고 이름으로 지운다.
 # 본문 전체를 함수로 감싼다. bash는 스크립트를 읽어 가며 실행하므로, 도는 중에 파일이 바뀌면 그 실행이 깨진다. 함수는 호출 전에 끝까지 읽힌다.
 main() {
 set -u
 
 METHOD=${1:-}
 KIND=${2:-full}
-usage() { echo "usage: bash perf/run-all.sh <pessimistic-lock|conditional-update> [short|rig-check]" >&2; exit 2; }
+usage() { echo "usage: bash perf/run-all.sh <pessimistic-lock|conditional-update|redis> [short|rig-check]" >&2; exit 2; }
 case "$METHOD" in
-	pessimistic-lock | conditional-update) ;;
+	pessimistic-lock | conditional-update | redis) ;;
 	*) usage ;;
 esac
 case "$KIND" in
@@ -47,6 +57,10 @@ K6_VERSION=v2.4.0
 PORT=18080
 DB=perf-pg
 VOL=perf-pg-data
+# 측정용 Redis(ADR 0010): 이름, 이미지(태그 고정), 포트. 지속성을 끄고 /data에 tmpfs를 붙여 볼륨을 두지 않는다.
+REDIS=perf-redis
+REDIS_IMAGE=redis:8.0
+REDIS_PORT=16379
 # 예매 서버가 application.yaml의 ApplicationName으로 붙이는 이름(ADR 0010 재구성 B 단계). drain과 연결별 표본이 이 이름으로 세션을 고른다.
 JDBC_APP='train-reservation'
 # 표본용 실행에서만 켜는 HikariCP 정리 작업의 주기. JVM 시스템 속성이라 그 gradlew 명령에만 JAVA_TOOL_OPTIONS로 건다(ADR 0009).
@@ -284,18 +298,21 @@ fail() {
 	exit 1
 }
 
-# 불변 조건 위반: 위반 행을 요약에 그대로 적고 멈춘다. 어긋난 데이터를 DB에 남기려고 초기화 SQL은 돌리지 않는다.
-# 애플리케이션은 cleanup이 내린다. 측정용 DB 컨테이너와 볼륨은 그대로 둔다.
+# 불변 조건 위반: 위반 행을 요약에 그대로 적고 멈춘다. 어긋난 데이터를 남기려고 초기화 SQL과 재구성은 돌리지 않는다.
+# Redis의 재고 키가 없거나 정수가 아니거나 읽기에 실패한 것도 0으로 바꾸지 않고 위반 행으로 적어 여기서 멈춘다.
+# 애플리케이션은 cleanup이 내린다. 측정용 DB 컨테이너와 볼륨, 측정용 Redis는 그대로 둔다.
 stop_violation() {
+	local kept="DB를 초기화하지 않았다"
+	[ "$METHOD" = redis ] && kept="DB를 초기화하지 않았고 Redis를 재구성하지 않았다"
 	trap - INT TERM
 	sum ""
 	sum "STOPPED at: $1"
-	sum "invariant violation rows (perf/invariants.sql output, as returned):"
+	sum "invariant violation rows (perf/invariants*.sql output and Redis check, as returned):"
 	grep '^violation' "$2" >>"$SUM"
-	sum "불변 조건 위반으로 멈췄다. DB를 초기화하지 않았다"
+	sum "불변 조건 위반으로 멈췄다. $kept"
 	sum "completed: no"
 	say "STOPPED at $1: invariant violation"
-	FINAL="run-all: stopped at $1 - 불변 조건 위반으로 멈췄다. DB를 초기화하지 않았다 - summary: $SUM"
+	FINAL="run-all: stopped at $1 - 불변 조건 위반으로 멈췄다. $kept - summary: $SUM"
 	exit 1
 }
 
@@ -320,6 +337,252 @@ drain() {
 
 reset_data() {
 	docker exec -i "$DB" psql -U perf -d perf -q -v ON_ERROR_STOP=1 -f - <perf/reset.sql >>"$LOG" 2>&1
+}
+
+# ---------------------------------------------------------------- 반복의 끝과 처음(실험 7)
+# 측정용 Redis에 명령 하나. 오류 응답도 실패로 돌려준다(-e). 줄 끝의 CR을 지운다.
+rq() {
+	local o
+	o=$(MSYS_NO_PATHCONV=1 docker exec "$REDIS" redis-cli -e "$@" 2>>"$LOG") || return 1
+	printf '%s\n' "$o" | tr -d '\r'
+}
+
+# Redis 방식의 최종 상태를 한 번에 읽는다. 인자: 열차 ID들, 마지막 인자는 실행 기록을 따로 셀 목표 열차.
+# 열차마다 재고 키의 값(없으면 MISSING, 문자열이 아니면 WRONGTYPE), seat:valid, 실행 기록의 상태별 수(전체 열차와 목표 열차), 반환 표시 수, 키 수.
+# 스크립트 안의 명령이 오류를 내면(예: 실행 기록 키가 해시가 아님) 전체가 실패한다. 실패를 0으로 읽지 않는다.
+RS_LUA="local out = {}
+local target = ARGV[#ARGV]
+for i = 1, #ARGV - 1 do
+	local k = 'seat:stock:' .. ARGV[i]
+	local t = redis.call('TYPE', k)['ok']
+	if t == 'string' then out[#out + 1] = 'R ' .. ARGV[i] .. ' ' .. redis.call('GET', k)
+	elseif t == 'none' then out[#out + 1] = 'R ' .. ARGV[i] .. ' MISSING'
+	else out[#out + 1] = 'R ' .. ARGV[i] .. ' WRONGTYPE:' .. t end
+end
+local v = redis.call('GET', 'seat:valid')
+out[#out + 1] = 'seat:valid ' .. (v or 'MISSING')
+local all = {RESERVED = 0, UNDONE = 0, OTHER = 0}
+local tgt = {RESERVED = 0, UNDONE = 0, OTHER = 0}
+for _, k in ipairs(redis.call('KEYS', 'seat:exec:*')) do
+	local f = redis.call('HMGET', k, 'train', 'state')
+	local s = f[2]
+	if s ~= 'RESERVED' and s ~= 'UNDONE' then s = 'OTHER' end
+	all[s] = all[s] + 1
+	if f[1] == target then tgt[s] = tgt[s] + 1 end
+end
+out[#out + 1] = 'exec all-trains RESERVED=' .. all.RESERVED .. ' UNDONE=' .. all.UNDONE .. ' OTHER=' .. all.OTHER
+out[#out + 1] = 'exec train-' .. target .. ' RESERVED=' .. tgt.RESERVED .. ' UNDONE=' .. tgt.UNDONE .. ' OTHER=' .. tgt.OTHER
+out[#out + 1] = 'released all-trains=' .. #redis.call('KEYS', 'seat:released:*')
+out[#out + 1] = 'keys total=' .. redis.call('DBSIZE')
+return out"
+
+# Redis 방식의 R 검사: invariants-redis.sql의 열차별 줄(T, S)과 Redis의 R을 맞춘다. 결과는 같은 파일에 덧붙인다.
+#   "stock train <id>: T= S= R= delta=" 줄과, 어긋나면 "violation R: ..." 줄. 키가 없거나 정수가 아니거나 읽지 못하면 위반이다.
+redis_check() {
+	local inv=$1 train=$2 ids out id t s r
+	ids=$(grep -oE '^train [0-9]+:' "$inv" | grep -oE '[0-9]+' | paste -sd' ')
+	if [ -z "$ids" ]; then echo "violation R: no train rows to check" >>"$inv"; return; fi
+	# shellcheck disable=SC2086
+	if ! out=$(rq EVAL "$RS_LUA" 0 $ids "$train"); then
+		echo "violation R: could not read the Redis state (redis-cli failed; see run.log); not read as 0" >>"$inv"
+		return
+	fi
+	echo "$out" | sed '/^$/d; s/^/redis: /' >>"$inv"
+	while read -r id t s; do
+		r=$(echo "$out" | awk -v i="$id" '$1 == "R" && $2 == i { print $3; exit }')
+		if ! [[ "$r" =~ ^-?[0-9]+$ ]]; then
+			echo "violation R: train $id stock key ${r:-not returned} (not read as 0)" >>"$inv"
+			continue
+		fi
+		echo "stock train $id: T=$t S=$s R=$r delta=$((t - s - r))" >>"$inv"
+		if [ "$r" -lt 0 ] || [ "$r" -gt $((t - s)) ]; then echo "violation R: train $id R=$r outside 0..T-S=$((t - s))" >>"$inv"; fi
+	done < <(grep -E '^train [0-9]+: ' "$inv" | sed -E 's/^train ([0-9]+):.*, T=([0-9]+), S=(-?[0-9]+)$/\1 \2 \3/')
+}
+
+# DB 쪽 불변 조건. 방식이 redis면 invariants-redis.sql(I1 대신 S의 범위), 아니면 invariants.sql.
+db_invariants() {
+	local run=$1 inv=$2 f=perf/invariants.sql
+	[ "$METHOD" = redis ] && f=perf/invariants-redis.sql
+	docker exec -i "$DB" psql -U perf -d perf -Atq -v ON_ERROR_STOP=1 <"$f" >"$inv" 2>>"$LOG" || fail "$run" "$(basename "$f") failed; the invariant check was not done"
+}
+
+# 애플리케이션 종료 뒤 기존 작업이 끝났는지(ADR 0010 재구성 A, B, C). 출력은 결과 폴더에 둔다.
+# 초기화·재구성 SQL이나 Redis 변경 명령은 실행하지 않는다. 남은 DB 세션은 종료할 수 있으며, 진행 중인 트랜잭션의 결과에 영향을 줄 수 있다.
+# 반복의 처음 쪽에서는 뒤에 초기화가 오므로 출력 파일에만 남긴다. 반복의 끝 쪽은 end_segment가 건수를 요약에 옮긴다.
+quiesce() {
+	local run=$1 file=$2 pid=${3:-}
+	bash perf/redis-rebuild.sh check ${pid:+--app-pid "$pid"} >"$file" 2>&1
+}
+
+# 쓰기가 있는 반복의 끝: 요청 정리 -> 애플리케이션 종료 -> 종료 확인 -> 최종 S·R·Δ와 불변 조건의 기록 -> 판정.
+# 종료를 확인하지 못하면 최종 검사를 끝낸 것으로 하지 않고 멈춘다. 위반이면 데이터를 그대로 두고 멈춘다.
+# END_TXT에 단계별 걸린 시간을 남긴다.
+end_segment() {
+	local run=$1 train=$2 pid=$APP_PID t0 t1 t2 t3 t4 tline inv=$RUNDIR/$1-invariants.txt
+	t0=$EPOCHREALTIME
+	if ! drain; then
+		INVALID="$INVALID $run(not drained)"
+		fail "$run" "requests still in progress 120s after k6 ended; repetition invalid"
+	fi
+	t1=$EPOCHREALTIME
+	stop_app
+	t2=$EPOCHREALTIME
+	if ! quiesce "$run" "$RUNDIR/$run-end-check.txt" "$pid"; then
+		INVALID="$INVALID $run(end not confirmed)"
+		fail "$run" "could not confirm that the application, its DB sessions and Redis connections ended ($(tail -1 "$RUNDIR/$run-end-check.txt")); the final invariant check was not done"
+	fi
+	# 종료 확인이 끝낸 세션의 건수. xact_start가 있던 세션을 끝냈으면 "종료 개입"을 표시한다.
+	# 자동으로 무효로 하지 않고 중앙값에서도 빼지 않는다(k6가 끝난 뒤라 처리량·지연과 무관). 표시는 이 반복의 최종 S·R·Δ를 읽을 때 쓴다.
+	tline=$(grep '^rebuild: B terminated: ' "$RUNDIR/$run-end-check.txt" | tail -1)
+	[[ "$tline" =~ requested=([0-9]+)\ with-xact=([0-9]+)\ remaining=0 ]] || fail "$run" "end check output has no session termination count line (got '${tline:-none}')"
+	TERM_TXT="end-check terminated=${BASH_REMATCH[1]} with-xact=${BASH_REMATCH[2]}"
+	[ "${BASH_REMATCH[2]}" -gt 0 ] && TERM_TXT="$TERM_TXT TERMINATION INTERVENTION (a session with an open transaction was terminated; read this repetition's final S/R/delta with that in mind)"
+	t3=$EPOCHREALTIME
+	db_invariants "$run" "$inv"
+	[ "$METHOD" = redis ] && redis_check "$inv" "$train"
+	grep -q '^violation' "$inv" && stop_violation "$run" "$inv"
+	t4=$EPOCHREALTIME
+	END_TXT="$(awk -v a="$t0" -v b="$t1" -v c="$t2" -v d="$t3" -v e="$t4" 'BEGIN { printf "end: drain=%.1fs stop=%.1fs end-check=%.1fs final-read=%.1fs", b - a, c - b, d - c, e - d }') $TERM_TXT"
+	say "$run end checked ($END_TXT)"
+}
+
+# 시작 뒤 확인: (1) 연결 이름 train-reservation의 세션이 1행 이상이다(drain과 재구성 B가 쓰는 이름이 실제로 붙는다).
+# (2) GET /trains/1, /trains/5의 잔여가 DB에서 계산한 T - S와 같다(ADR 0010 재구성 G. DB 방식에서는 I1과 같은 값이다).
+app_checks() {
+	local label=$1 n t exp body got
+	n=$(pq "select count(*) from pg_stat_activity where application_name = '$JDBC_APP'")
+	if ! [[ "$n" =~ ^[0-9]+$ ]] || [ "$n" -lt 1 ]; then
+		fail "$label" "no DB session named $JDBC_APP after the start (got '${n:-}'); drain and redis-rebuild.sh B would not see the application"
+	fi
+	for t in 1 5; do
+		exp=$(pq "select t.total_seats - coalesce(sum(h.seats) filter (where h.status in ('ACTIVE', 'PAYING', 'CONFIRMED')), 0) from train t left join hold h on h.train_id = t.id where t.id = $t group by t.total_seats")
+		body=$(curl -s --max-time 5 "http://127.0.0.1:$PORT/trains/$t")
+		got=$(echo "$body" | grep -oE '"availableSeats":-?[0-9]+' | cut -d: -f2)
+		if [ -z "$exp" ] || [ "$got" != "$exp" ]; then fail "$label" "GET /trains/$t returned '${body:-nothing}', expected availableSeats=${exp:-?} (T - S)"; fi
+	done
+	APPCHK="sessions named $JDBC_APP=$n, GET /trains/1 and /trains/5 = T - S"
+}
+
+# 반복의 처음: 종료 확인 -> reset.sql -> (redis) 재구성 -> 시작 -> 시작 뒤 확인 -> 예열. 걸린 시간을 요약에 한 줄로 적는다.
+# 종료 확인을 reset.sql보다 먼저 한다(첫 시작에서도). 재구성 출력은 결과 폴더의 <반복>-rebuild.txt에 둔다.
+fresh_app() {
+	local label=$1 warm=$2 diag=$3 t0 t1 t2 t3 t4 t5 t6 rb="-"
+	t0=$EPOCHREALTIME
+	quiesce "$label" "$RUNDIR/$label-start-check.txt" || fail "$label" "existing work did not end before the reset ($(tail -1 "$RUNDIR/$label-start-check.txt"))"
+	t1=$EPOCHREALTIME
+	reset_data || fail "$label" "reset.sql failed"
+	t2=$EPOCHREALTIME
+	if [ "$METHOD" = redis ]; then
+		bash perf/redis-rebuild.sh rebuild >"$RUNDIR/$label-rebuild.txt" 2>&1 || fail "$label" "redis-rebuild.sh refused ($(tail -1 "$RUNDIR/$label-rebuild.txt"))"
+		rb=$(tail -1 "$RUNDIR/$label-rebuild.txt")
+	fi
+	t3=$EPOCHREALTIME
+	start_app "$diag" "$RUNDIR/app-$label.log"
+	t4=$EPOCHREALTIME
+	app_checks "$label"
+	t5=$EPOCHREALTIME
+	warmup_run "$warm"
+	t6=$EPOCHREALTIME
+	RESTART_TXT=$(awk -v a="$t0" -v b="$t1" -v c="$t2" -v d="$t3" -v e="$t4" -v f="$t5" -v g="$t6" -v m="$METHOD" 'BEGIN {
+		printf "start-check=%.1fs reset=%.1fs rebuild=%s start=%.1fs checks=%.1fs warmup=%.1fs total=%.1fs", b - a, c - b, (m == "redis" ? sprintf("%.1fs", d - c) : "-"), e - d, f - e, g - f, g - a }')
+	sum "restart $label (pid $APP_PID, log $(basename "$APPLOG")): $RESTART_TXT | $APPCHK | rebuild: $rb"
+	say "$label restarted ($RESTART_TXT)"
+}
+
+# 요청별 기록(CSV)에서 500과 503의 수. metric_name=http_req_duration 행만 센다. 출력: "500의 수 503의 수"
+count_status() {
+	gawk -F, 'NR == 1 { for (i = 1; i <= NF; i++) c[$i] = i; next }
+		$c["metric_name"] == "http_req_duration" { if ($c["status"] == "500") a++; else if ($c["status"] == "503") b++ }
+		END { printf "%d %d\n", a, b }' "$1"
+}
+
+# 원인 로그의 사건 수(한 반복의 애플리케이션 로그). 줄 수가 아니라 실행 번호(또는 선점 번호)별 사건 수로 센다.
+# 스택 트레이스와 같은 사건의 거듭된 줄은 세지 않는다. 운영 로그의 문구가 아니라 로거 이름, 수준, 영문 표지로 가른다(로그의 문자 인코딩에 기대지 않는다).
+#   RedisHoldCreator ERROR + beforeCommit=           -> outcome-unknown (완료 기록이 든 결과 불명)
+#   RedisHoldCreator ERROR + (결과 이름)              -> unexpected (예상 밖 결과: 확보 또는 되돌림)
+#   RedisHoldCreator ERROR 그 밖                      -> undo-failed (되돌림 실패)
+#   RedisHoldCreator WARN + 스택이 따라옴             -> reserve-unknown (확보 결과 불명), 따라오지 않음 -> undo-untrusted
+#   RedisSeatStore ERROR + 스택이 따라옴              -> trust-delete-failed (신뢰 표시 삭제 실패), 따라오지 않음 -> trust-deleted
+#   RedisSeatStock WARN/ERROR                         -> release-failed (커밋 뒤 반환이 반영되지 않음, 선점 번호별)
+#   dispatcherServlet ERROR                           -> dispatcher-error (처리되지 않은 예외의 응답, 줄마다)
+# 구간: 애플리케이션 시작부터 본 측정 k6 시작(w0) 전까지가 warmup, 그 뒤 애플리케이션 종료까지가 main이다.
+causes() {
+	gawk -v w0="$2" '
+		function epoch(ts,   t, e, off) {
+			if (!match(ts, /^([0-9]+)-([0-9]+)-([0-9]+)T([0-9]+):([0-9]+):([0-9]+)(\.[0-9]+)?([+-])([0-9]+):([0-9]+)$/, t)) return -1
+			e = mktime(t[1] " " t[2] " " t[3] " " t[4] " " t[5] " " t[6], 1) + (t[7] == "" ? 0 : t[7])
+			off = (t[9] * 3600 + t[10] * 60) * (t[8] == "+" ? 1 : -1)
+			return e - off
+		}
+		function rec(c, s, k) { if (k == "") k = "line" NR; if (!((c, s, k) in seen)) { seen[c, s, k] = 1; n[c, s]++ } }
+		function settle(stack) { if (pc != "") { rec(stack ? pc : pn, ps, pk); pc = "" } }
+		{
+			head = ($0 ~ /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T/)
+			settle(!head)
+			if (!head) next
+			if ($2 != "WARN" && $2 != "ERROR") next
+			e = epoch($1); seg = (e >= w0) ? "main" : "warmup"
+			key = ""
+			if (match($0, /execution=([0-9a-f-]+)/, m)) key = m[1]
+			else if (match($0, /hold=([0-9]+)/, m)) key = "hold" m[1]
+			if ($0 ~ /RedisHoldCreator/) {
+				if ($2 == "ERROR" && $0 ~ /beforeCommit=/) rec("outcome-unknown", seg, key)
+				else if ($2 == "ERROR" && $0 ~ /\((AlreadyUndone|ArgumentMismatch|NoRecord|NoStockKey)\)/) rec("unexpected", seg, key)
+				else if ($2 == "ERROR") rec("undo-failed", seg, key)
+				else { pc = "reserve-unknown"; pn = "undo-untrusted"; ps = seg; pk = key }
+			} else if ($0 ~ /RedisSeatStore/) { pc = "trust-delete-failed"; pn = "trust-deleted"; ps = seg; pk = "line" NR }
+			else if ($0 ~ /RedisSeatStock/) rec("release-failed", seg, key)
+			else if ($2 == "ERROR" && $0 ~ /dispatcherServlet/) rec("dispatcher-error", seg, "line" NR)
+		}
+		END {
+			settle(0)
+			split("outcome-unknown reserve-unknown undo-failed undo-untrusted unexpected trust-deleted trust-delete-failed release-failed dispatcher-error", c, " ")
+			for (j = 1; j <= 2; j++) {
+				s = (j == 1 ? "main" : "warmup")
+				printf "%s%s:", (j > 1 ? "; " : ""), s
+				for (i = 1; i <= 9; i++) printf " %s=%d", c[i], n[c[i], s] + 0
+			}
+			printf "\n"
+		}' "$1"
+}
+
+# 측정용 Redis의 시작 전 검사(세 방식 모두, ADR 0010 "10단계의 측정"). 없으면 만든다. 하나라도 어긋나면 멈춘다.
+redis_preflight() {
+	local st img imgid ver pol save aof mounts tmpfs mnt port created=""
+	st=$(docker inspect -f '{{.State.Running}}' "$REDIS" 2>/dev/null)
+	if [ -z "$st" ]; then
+		say "creating $REDIS ($REDIS_IMAGE, 127.0.0.1:$REDIS_PORT, /data on tmpfs, no volume, persistence off, noeviction)"
+		MSYS_NO_PATHCONV=1 docker run -d --name "$REDIS" -p "127.0.0.1:$REDIS_PORT:6379" --tmpfs /data "$REDIS_IMAGE" \
+			redis-server --save '' --appendonly no --maxmemory-policy noeviction >>"$LOG" 2>&1 || fail preflight "docker run $REDIS failed"
+		created=" (created by this run)"
+	elif [ "$st" != true ]; then
+		say "starting $REDIS (it comes up empty: persistence is off)"
+		docker start "$REDIS" >>"$LOG" 2>&1 || fail preflight "docker start $REDIS failed"
+	fi
+	for _ in $(seq 1 30); do [ "$(rq PING 2>/dev/null)" = PONG ] && break; sleep 1; done
+	[ "$(rq PING 2>/dev/null)" = PONG ] || fail preflight "$REDIS does not answer PING"
+	img=$(docker inspect -f '{{.Config.Image}}' "$REDIS" 2>>"$LOG")
+	[ "$img" = "$REDIS_IMAGE" ] || fail preflight "$REDIS uses image '$img', not $REDIS_IMAGE"
+	imgid=$(docker inspect -f '{{.Image}}' "$REDIS" 2>>"$LOG")
+	ver=$(rq INFO server | grep -m1 '^redis_version:' | cut -d: -f2)
+	[ -n "$ver" ] || fail preflight "cannot read redis_version from $REDIS"
+	pol=$(rq CONFIG GET maxmemory-policy) || fail preflight "CONFIG GET maxmemory-policy failed"
+	[ "$(echo "$pol" | sed -n 2p)" = noeviction ] || fail preflight "$REDIS maxmemory-policy is '$(echo "$pol" | sed -n 2p)', not noeviction"
+	save=$(rq CONFIG GET save) || fail preflight "CONFIG GET save failed"
+	{ [ "$(echo "$save" | sed -n 1p)" = save ] && [ -z "$(echo "$save" | sed -n 2p)" ]; } || fail preflight "$REDIS save is '$(echo "$save" | sed -n 2p)', not empty"
+	aof=$(rq CONFIG GET appendonly) || fail preflight "CONFIG GET appendonly failed"
+	[ "$(echo "$aof" | sed -n 2p)" = no ] || fail preflight "$REDIS appendonly is '$(echo "$aof" | sed -n 2p)', not no"
+	mounts=$(docker inspect -f '{{range .Mounts}}{{.Type}}:{{.Destination}} {{end}}' "$REDIS" 2>>"$LOG")
+	echo "$mounts" | grep -q 'volume:' && fail preflight "$REDIS has a volume mount ($mounts)"
+	tmpfs=$(docker inspect -f '{{json .HostConfig.Tmpfs}}' "$REDIS" 2>>"$LOG")
+	echo "$tmpfs" | grep -q '"/data"' || fail preflight "$REDIS has no tmpfs on /data in its configuration ($tmpfs)"
+	# 설정만 보지 않고 컨테이너 안에서 /data가 실제로 tmpfs로 붙었는지 본다.
+	mnt=$(MSYS_NO_PATHCONV=1 docker exec "$REDIS" sh -c 'grep " /data " /proc/mounts' 2>>"$LOG")
+	echo "$mnt" | awk '$2 == "/data" && $3 == "tmpfs" { ok = 1 } END { exit !ok }' || fail preflight "/data inside $REDIS is not a tmpfs mount (${mnt:-no /data line in /proc/mounts})"
+	port=$(docker port "$REDIS" 6379/tcp 2>>"$LOG" | tr -d '\r' | paste -sd' ')
+	echo "$port" | grep -qw "127.0.0.1:$REDIS_PORT" || fail preflight "$REDIS is not published on 127.0.0.1:$REDIS_PORT ($port)"
+	sum "redis: container $REDIS$created image $img id $imgid redis_version $ver | maxmemory-policy=noeviction save='' appendonly=no | /data: $(echo "$mnt" | awk '{ print $3 }') (mount line: $(echo "$mnt" | awk '{ print $1, $2, $3 }')) | docker mounts: ${mounts:-none} | port $port | used by the app: $([ "$METHOD" = redis ] && echo yes || echo 'no (kept up so the three runs share the same VM conditions)')"
+	say "redis preflight ok ($REDIS $ver)"
 }
 
 # k6 한 번(Windows에서 직접 실행, ADR 0009). 마지막 인자가 yes면 요청별 기록(CSV)을 남긴다.
@@ -444,14 +707,16 @@ warmup_run() {
 	say "$run done"
 }
 
-# 애플리케이션 시작. $1이 yes면 표본용 진단 설정(HikariPool debug 로그, 정리 작업 주기 1초)으로 띄운다.
+# 애플리케이션 시작. $1이 yes면 표본용 진단 설정(HikariPool debug 로그, 정리 작업 주기 1초)으로 띄운다. $2는 이 시작의 로그 파일이다.
 # 진단 설정이 아니면 JAVA_TOOL_OPTIONS를 걸지 않는다(터미널에 남은 값도 지운다).
+# 초기화와 재구성은 fresh_app이 시작 전에 한다. 이 함수는 DB를 건드리지 않는다.
 APP_ARGS="--server.port=$PORT --spring.datasource.url=jdbc:postgresql://localhost:15432/perf --spring.datasource.username=perf --spring.datasource.password=perf --reservation.expiration.enabled=false --reservation.recovery.enabled=false --reservation.hold-creation=$METHOD"
+[ "$METHOD" = redis ] && APP_ARGS="$APP_ARGS --spring.data.redis.host=127.0.0.1 --spring.data.redis.port=$REDIS_PORT"
 start_app() {
 	local diag=$1 code=000
+	APPLOG=$2
 	for _ in $(seq 1 60); do [ -z "$(listen_pid)" ] && break; sleep 1; done
 	[ -z "$(listen_pid)" ] || fail app-start "port $PORT is still in use (pid $(listen_pid))"
-	reset_data || fail app-start "reset.sql failed"
 	if [ "$diag" = yes ]; then
 		JAVA_TOOL_OPTIONS="-Dcom.zaxxer.hikari.housekeeping.periodMs=$HIKARI_PERIOD_MS" ./gradlew :bootRun --args="$APP_ARGS --logging.level.com.zaxxer.hikari.pool.HikariPool=debug" >"$APPLOG" 2>&1 &
 	else
@@ -471,12 +736,13 @@ start_app() {
 	say "app up (pid $APP_PID, java ${JAVA_VER:-?}, hikari diagnostics=$diag)"
 }
 
-# 측정 한 번: 처리 중인 요청 확인 -> 초기화 -> 시계 조회 -> k6 -> 시계 판정 -> 처리 중인 요청 확인 -> 불변 조건 -> 가운데 구간.
+# 측정 한 번: 처리 중인 요청 확인 -> 시계 조회 -> k6 -> 시계 판정 -> 끝 처리 -> 가운데 구간.
+#   쓰기가 있는 실행(hold): 끝 처리는 end_segment다(요청 정리, 애플리케이션 종료, 종료 확인, 최종 S·R·Δ와 불변 조건). 초기화는 fresh_app이 앞에서 했다.
+#   천장(get): 쓰지 않는 실행이라 애플리케이션을 띄운 채 요청 정리 뒤 DB 쪽 불변 조건만 본다. 최종 재고 검사는 천장이 끝난 뒤 end_segment가 한다.
 # 결과 한 줄을 $RUNDIR/runs.tsv에 남기고 LINE에 담는다. 시계 판정이 ok가 아니면 그 줄을 요약에 적고 전체를 멈춘다(원본은 그대로 둔다).
 measure() {
 	local run=$1 mode=$2 train=$3 rate=$4 dur=$5
-	drain || fail "$run" "requests still in progress after 120s before reset"
-	reset_data || fail "$run" "reset.sql failed"
+	drain || fail "$run" "requests still in progress after 120s before the run"
 	wait_tw "$run"
 	[ "$run" = sample ] && start_samplers
 	clock_take_pre "$run"
@@ -489,12 +755,17 @@ measure() {
 	printf '%s\t%s\t%s\n' "$run" "$w0" "$w1" >>"$RUNDIR/windows.tsv"
 	HIKARI=""
 	[ "$run" = sample ] && HIKARI=" | hikari (diagnostic, this run only) $(hikari_window "$w0" "$w1")"
-	if ! drain; then
-		INVALID="$INVALID $run(not drained)"
-		fail "$run" "requests still in progress 120s after k6 ended; repetition invalid"
+	END_TXT=""
+	if [ "$mode" = get ]; then
+		if ! drain; then
+			INVALID="$INVALID $run(not drained)"
+			fail "$run" "requests still in progress 120s after k6 ended; repetition invalid"
+		fi
+		db_invariants "$run" "$RUNDIR/$run-invariants.txt"
+		grep -q '^violation' "$RUNDIR/$run-invariants.txt" && stop_violation "$run" "$RUNDIR/$run-invariants.txt"
+	else
+		end_segment "$run" "$train"
 	fi
-	docker exec -i "$DB" psql -U perf -d perf -Atq <perf/invariants.sql >"$RUNDIR/$run-invariants.txt" 2>>"$LOG" || fail "$run" "invariants.sql failed"
-	grep -q '^violation' "$RUNDIR/$run-invariants.txt" && stop_violation "$run" "$RUNDIR/$run-invariants.txt"
 	gawk -F, -f perf/window.awk "$RUNDIR/$run.csv" >"$RUNDIR/$run-window.txt" 2>>"$LOG" || fail "$run" "window.awk failed"
 
 	local s=$RUNDIR/$run-summary.txt w=$RUNDIR/$run-window.txt inv=$RUNDIR/$run-invariants.txt
@@ -518,13 +789,36 @@ measure() {
 	local load="load delivered"
 	[ "${RDROP:-0}" != 0 ] && load="LOAD NOT DELIVERED (dropped at $(dropped_at "$RUNDIR/$run.csv"); values observed under the ${VUS}-VU limit)"
 	local tw="time-wait start=$TW_START waited=${TW_WAITED}s at-start=$TW_END"
-	if [ "$mode" = get ]; then
-		LINE="$run: 200=$R200 non200=$BAD (5xx=$R5XX timeout=$RTO conn=$RCONN other=$ROTHER) dropped=$RDROP | mid200=$(midrate 200 "$w")/s | 200 p50/p95/p99(ms)=$(pct 200 "$s") | conn first=${FCONN:--} | invariants=$inv_s | $valid | $load | $tw | send gap max=${GAP:-n/a} | $TBTXT"
+	# 500과 503(CSV의 http_req_duration 행만). 5xx 합계와 대조하는 자료다.
+	read -r N500 N503 <<<"$(count_status "$RUNDIR/$run.csv")"
+	# 최종 S, R, Δ. redis 방식은 종료를 확인한 뒤 읽은 "stock train" 줄에서, DB 방식은 S = sold다(I1이 성립하면 같은 값).
+	local stk
+	stk=$(grep "^stock train $train:" "$inv")
+	if [ -n "$stk" ]; then
+		S_FIN=$(echo "$stk" | grep -oE ' S=-?[0-9]+' | cut -d= -f2)
+		R_FIN=$(echo "$stk" | grep -oE ' R=-?[0-9]+' | cut -d= -f2)
+		D_FIN=$(echo "$stk" | grep -oE 'delta=-?[0-9]+' | cut -d= -f2)
 	else
-		LINE="$run: 201=$R201 409=$R409 bad=$BAD (5xx=$R5XX timeout=$RTO conn=$RCONN other=$ROTHER) dropped=$RDROP | mid 201=$(midrate 201 "$w")/s 409=$(midrate 409 "$w")/s | 201 p50/p95/p99(ms)=$(pct 201 "$s") | 409 p50/p95/p99(ms)=$(pct 409 "$s") | sellout k6=${SELL:--} server(reference only)=${SRVSELL:--} | conn first=${FCONN:--}$HIKARI | train$train holds=$HOLDS sold=$SOLD | invariants=$inv_s | $valid | $load | $tw | send gap max=${GAP:-n/a} | $TBTXT"
+		S_FIN=${SOLD:-}; R_FIN=-; D_FIN=-
 	fi
-	printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$run" "$R201" "$R409" "$BAD" "$RDROP" \
-		"$(midrate 201 "$w")" "$(midrate 409 "$w")" "${SELL:-}" "$(pct 201 "$s")" "$(pct 409 "$s")" "$SOLD" "$VIOL" "$valid" "${FCONN:-}" >>"$RUNDIR/runs.tsv"
+	local rtxt="" ctxt=""
+	if [ "$METHOD" = redis ] && [ "$mode" != get ]; then
+		rtxt=" | final (after the end check) S=$S_FIN R=$R_FIN delta=$D_FIN $(grep -E '^redis: (seat:valid|exec|released)' "$inv" | sed 's/^redis: //' | paste -sd' ')"
+	elif [ "$mode" != get ]; then
+		rtxt=" | final (after the end check) S=$S_FIN (= sold under I1)"
+	fi
+	if [ "$mode" != get ]; then
+		ctxt=" | cause events (per execution/hold id, app-$run.log; main = k6 start -> app stop, warmup = app start -> k6 start) $(causes "$APPLOG" "$w0")"
+	fi
+	if [ "$mode" = get ]; then
+		LINE="$run: 200=$R200 non200=$BAD (5xx=$R5XX [500=$N500 503=$N503] timeout=$RTO conn=$RCONN other=$ROTHER) dropped=$RDROP | mid200=$(midrate 200 "$w")/s | 200 p50/p95/p99(ms)=$(pct 200 "$s") | conn first=${FCONN:--} | invariants=$inv_s (app up; db side only) | $valid | $load | $tw | send gap max=${GAP:-n/a} | $TBTXT"
+	else
+		LINE="$run: 201=$R201 409=$R409 bad=$BAD (5xx=$R5XX [500=$N500 503=$N503] timeout=$RTO conn=$RCONN other=$ROTHER) dropped=$RDROP | mid 201=$(midrate 201 "$w")/s 409=$(midrate 409 "$w")/s | 201 p50/p95/p99(ms)=$(pct 201 "$s") | 409 p50/p95/p99(ms)=$(pct 409 "$s") | sellout k6=${SELL:-not reached} server(reference only)=${SRVSELL:--} | conn first=${FCONN:--}$HIKARI | train$train holds=$HOLDS sold=$SOLD$rtxt | invariants=$inv_s | $valid | $load | $tw | send gap max=${GAP:-n/a} | $END_TXT$ctxt | $TBTXT"
+	fi
+	# 열 15~19: 500, 503, 최종 S, R, Δ(DB 방식의 R과 Δ는 -)
+	printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$run" "$R201" "$R409" "$BAD" "$RDROP" \
+		"$(midrate 201 "$w")" "$(midrate 409 "$w")" "${SELL:-}" "$(pct 201 "$s")" "$(pct 409 "$s")" "$SOLD" "$VIOL" "$valid" "${FCONN:-}" \
+		"$N500" "$N503" "${S_FIN:-}" "$R_FIN" "$D_FIN" >>"$RUNDIR/runs.tsv"
 	echo "$LINE" >>"$LOG"
 	if [ "$TB" != ok ]; then
 		sum "$LINE"
@@ -545,14 +839,22 @@ stat3() {
 }
 
 # ---------------------------------------------------------------- 시작 전 확인
-say "run-all start ($KIND): results in $RUNDIR"
+say "run-all start ($KIND, $METHOD): results in $RUNDIR"
+# 결과 폴더, 커밋, 작업 트리를 표준 출력에도 찍는다. 반복마다 작업 트리의 소스로 다시 빌드해 띄우므로 본 측정은 깨끗한 트리에서만 한다.
+COMMIT=$(git rev-parse --short HEAD 2>/dev/null)
+CHANGED=$(git status --porcelain 2>/dev/null)
+if [ -z "$CHANGED" ]; then TREE="clean"; else TREE="CHANGED ($(echo "$CHANGED" | wc -l) entries: $(echo "$CHANGED" | awk '{ print $NF }' | paste -sd' '))"; fi
+say "commit ${COMMIT:-unknown}, working tree $TREE"
 # k6를 가장 먼저 확인한다. 없거나 버전이 다르면 Docker와 측정용 DB를 건드리기 전에 멈춘다.
 K6_EXE=$(command -v k6 2>/dev/null)
 K6_VER_OUT=""
 [ -n "$K6_EXE" ] && K6_VER_OUT=$("$K6_EXE" version 2>&1 | head -1)
-CHANGED=$(git status --porcelain 2>/dev/null)
-if [ -z "$CHANGED" ]; then TREE="clean"; else TREE="CHANGED ($(echo "$CHANGED" | wc -l) entries: $(echo "$CHANGED" | awk '{ print $NF }' | paste -sd' '))"; fi
-sum "experiment 6 run-all  kind=$KIND  method=$METHOD  started=$(date '+%Y-%m-%d %H:%M:%S')  commit=$(git rev-parse --short HEAD 2>/dev/null)  working tree=$TREE"
+sum "experiment 7 run-all  kind=$KIND  method=$METHOD  started=$(date '+%Y-%m-%d %H:%M:%S')  commit=${COMMIT:-unknown}  working tree=$TREE"
+if [ -n "$CHANGED" ]; then
+	[ "$KIND" = full ] && fail preflight "the working tree is not clean ($TREE); the measurement runs only on a clean tree"
+	say "WARNING: the working tree is not clean; allowed only because kind=$KIND"
+	sum "WARNING: working tree not clean (allowed for kind=$KIND only; the measurement refuses it)"
+fi
 case "$KIND" in
 	full) sum "kind full: the measurement (values fixed in the script)" ;;
 	short) sum "kind short: short trial to check control flow and outputs (values fixed in the script); numbers are not results" ;;
@@ -561,6 +863,7 @@ esac
 sum "k6: windows direct, ${K6_EXE:-not found}, version: ${K6_VER_OUT:-n/a} (required $K6_VERSION), target http://127.0.0.1:$PORT"
 sum "trains: all 1,000 seats (1 target/uncontended, 3 warmup, 4 ceiling GET, 5 sold out from the start); no success-path limit run (ADR 0009)"
 sum "changed from 8-2: k6 runs on Windows directly (8-2: k6 in Docker), so both methods are measured again on this rig and 8-2 absolute numbers are reference only; all trains 1,000 seats, so the warmup on train 3 mixes rejections (409) after about 1,000 successes; sold-out run added; clock checks added; HikariCP debug log and housekeeping ${HIKARI_PERIOD_MS}ms only in the sample section (the app is restarted for it), not in the result runs"
+sum "changed from experiment 6 (ADR 0010): the app is stopped and started again before every run that writes (uncontended, target x3, sold out, sample), each start followed by its own warmup; the ceiling steps follow one start and are not reset between steps (GET only); at the end of each segment the script drains, stops the app, confirms the process, DB sessions and Redis connections ended (perf/redis-rebuild.sh check), then reads the final state; perf-redis is up in every method; numbers are compared only among the three experiment-7 runs"
 sum "lengths: main=$DUR ceiling-step=$STEP warmup=$WARM ceiling-cap=$CEIL_MAX/s"
 sum "k6 VUs: pre=$VUS max=$VUS  between runs: wait until TIME_WAIT on :$PORT (both sides) < $TW_BELOW, max ${TW_MAX}s  tomcat: maxKeepAliveRequests=100 (default, not set)"
 POOL=$(grep -m1 -oE 'maximum-pool-size: *[0-9]+' src/main/resources/application.yaml | grep -oE '[0-9]+$')
@@ -593,6 +896,7 @@ echo "$SETTINGS" | grep -q 'fsync=on' || fail preflight "fsync is not on"
 echo "$SETTINGS" | grep -q 'synchronous_commit=on' || fail preflight "synchronous_commit is not on"
 echo "$SETTINGS" | grep -q 'log_statement=none' || fail preflight "log_statement is not none"
 [ -z "$(listen_pid)" ] || fail preflight "port $PORT is already in use (pid $(listen_pid))"
+redis_preflight
 
 # 시계 컨테이너: 주 프로세스가 1초 간격 기록을 내보내고, 같은 컨테이너에 조회 채널을 연다.
 MSYS_NO_PATHCONV=1 docker run -d --name "$CLOCK" --tmpfs /var/lib/postgresql --entrypoint sh "$CLOCK_IMAGE" -c "$CLOCK_LOOP" >>"$LOG" 2>&1 || fail preflight "docker run $CLOCK failed"
@@ -603,8 +907,9 @@ CLOCK_MON_PID=$!
 coproc CQ { MSYS_NO_PATHCONV=1 docker exec -i "$CLOCK" sh -c "$CLOCK_SERVE" 2>>"$LOG"; }
 # 채널을 연 뒤 첫 조회는 연결을 맺느라 늦다(9-2a에서 약 0.26초). 판정에 넣지 않고 기록만 한다.
 clock_query channel-open || fail preflight "the clock channel to $CLOCK did not answer"
-read -r _ _ VM_UP _ <<<"$Q"
-sum "docker vm uptime at the first clock query: ${VM_UP}s ($(awk -v u="$VM_UP" 'BEGIN { printf "%.1f h", u / 3600 }'))"
+read -r _ VM_CAL VM_UP _ <<<"$Q"
+# 부팅 시각(Docker 쪽 달력 시각 - uptime)은 세 결과 폴더가 같은 가상 머신 구간에서 나왔는지 대조하는 값이다.
+sum "docker vm uptime at the first clock query: ${VM_UP}s ($(awk -v u="$VM_UP" 'BEGIN { printf "%.1f h", u / 3600 }')), vm boot time (docker calendar - uptime): $(date -d "@$(awk -v c="$VM_CAL" -v u="$VM_UP" 'BEGIN { printf "%d", c - u }')" '+%Y-%m-%d %H:%M:%S %z')"
 clock_preflight
 case $? in
 	0) say "clock preflight passed" ;;
@@ -614,11 +919,10 @@ esac
 say "preflight ok"
 
 # ---------------------------------------------------------------- 애플리케이션과 예열
-start_app no
-sum "app: java=${JAVA_VER:-unknown} hikari diagnostics=off (no HikariPool debug, no JAVA_TOOL_OPTIONS)"
 sum ""
-sum "== 0. warmup (not recorded as results)"
-warmup_run warmup
+sum "== 0. start and warmup (warmups are not recorded as results; every start below has its own warmup line)"
+fresh_app ceiling warmup no
+sum "app: java=${JAVA_VER:-unknown} hikari diagnostics=off (no HikariPool debug, no JAVA_TOOL_OPTIONS) except the sample section"
 
 # ---------------------------------------------------------------- 장치 합격 시험
 if [ "$KIND" = rig-check ]; then
@@ -679,10 +983,14 @@ while :; do
 		break
 	fi
 done
+# 천장 구간의 끝: 애플리케이션을 내리고 종료를 확인한 뒤, 예열(열차 3)이 남긴 상태로 최종 검사를 한다.
+end_segment ceiling-end 3
+sum "ceiling segment end: $END_TXT | final state (after the end check): $(grep -E '^(stock train|redis: (seat:valid|exec|released))' "$RUNDIR/ceiling-end-invariants.txt" | sed 's/^redis: //' | paste -sd' ' | sed 's/^$/invariants ok (db side)/')"
 
 # ---------------------------------------------------------------- 2. 몰리지 않을 때
 sum ""
 sum "== 2. uncontended (train 1, 100/s, $DUR)"
+fresh_app calm calm-warmup no
 measure calm hold 1 100 "$DUR"
 sum "$LINE"
 say "uncontended done"
@@ -693,57 +1001,74 @@ sum ""
 sum "note: in the runs that can overload (sections 3-5) dropped iterations are recorded and the script moves on. Their numbers are observations under the ${VUS}-VU limit."
 sum "== 3. target scene (train 1, 1000/s, $DUR) x3"
 for i in 1 2 3; do
+	fresh_app "target-$i" "target-$i-warmup" no
 	measure "target-$i" hold 1 1000 "$DUR"
 	sum "$LINE"
-	say "target-$i done (201=$R201 409=$R409 bad=$BAD dropped=$RDROP)"
+	say "target-$i done (201=$R201 409=$R409 bad=$BAD [500=$N500 503=$N503] dropped=$RDROP S=$S_FIN R=$R_FIN delta=$D_FIN)"
 done
 T=$RUNDIR/runs.tsv
 col() { grep '^target-' "$T" | cut -f"$1"; }
 colp() { grep '^target-' "$T" | cut -f"$1" | cut -d/ -f"$2"; }
+# 매진 시간: 1,000번째 201에 이르지 못한 반복은 "not reached"로 두고, 이른 반복만 모아 전체의 매진 시간처럼 요약하지 않는다.
+reached=$(col 8 | grep -c '[0-9]')
+if [ "$reached" = 3 ]; then
+	sellsum=$(stat3 $(col 8 | tr -d s))
+else
+	sellsum="not reached in $((3 - reached)) of 3 runs ($(grep '^target-' "$T" | awk -F'\t' '$8 == "" { printf "%s%s", (n++ ? " " : ""), $1 }')); no summary over the reached runs only"
+fi
 sum "median (min-max) of 3:"
-sum "  mid 201/s=$(stat3 $(col 6))  mid 409/s=$(stat3 $(col 7))  sellout(s)=$(stat3 $(col 8 | tr -d s))"
+sum "  mid 201/s=$(stat3 $(col 6))  mid 409/s=$(stat3 $(col 7))  sellout(s)=$sellsum"
 sum "  201 p50=$(stat3 $(colp 9 1)) p95=$(stat3 $(colp 9 2)) p99=$(stat3 $(colp 9 3)) (ms)"
 sum "  409 p50=$(stat3 $(colp 10 1)) p95=$(stat3 $(colp 10 2)) p99=$(stat3 $(colp 10 3)) (ms)"
 sum "  non-201/409=$(stat3 $(col 4))  dropped=$(stat3 $(col 5))  conn first(s)=$(stat3 $(col 14 | tr -d s))"
-c1v=$(grep '^target-' "$T" | awk -F'\t' '$2 == 1000 && $11 == 1000 && $12 == 0 { n++ } END { print (n == 3) ? "pass" : "fail" }')
+sum "  500 per run: $(col 15 | paste -sd/)  503 per run: $(col 16 | paste -sd/)  final S: $(col 17 | paste -sd/)  R: $(col 18 | paste -sd/)  delta: $(col 19 | paste -sd/)"
+# 기준 1을 넷으로 나눠 적는다(로드맵 10-2): 최종 재고·점유 범위 검사, DB 판매 목표 S = 1000, 201 응답 목표 1,000건, 종합.
+# 범위 검사는 DB 방식이 I1, redis 방식이 0 <= S <= T, 0 <= R <= T - S다(위반이면 위에서 이미 멈췄다). 판매량은 S로 본다(DB 방식의 sold는 I1 아래에서 S와 같다).
+c1r=$(grep '^target-' "$T" | awk -F'\t' '$12 == 0 { n++ } END { print (n == 3) ? "pass" : "fail" }')
+c1s=$(grep '^target-' "$T" | awk -F'\t' '$17 == 1000 { n++ } END { print (n == 3) ? "pass" : "fail" }')
+c1c=$(grep '^target-' "$T" | awk -F'\t' '$2 == 1000 { n++ } END { print (n == 3) ? "pass" : "fail" }')
+c1v=fail; [ "$c1r" = pass ] && [ "$c1s" = pass ] && [ "$c1c" = pass ] && c1v=pass
 c2v=$(grep '^target-' "$T" | awk -F'\t' '$4 == 0 && $5 == 0 { n++ } END { print (n == 3) ? "pass" : "fail" }')
 c3v=$(grep '^target-' "$T" | awk -F'\t' '{ split($9, a, "/"); split($10, b, "/"); if (a[3] != "" && a[3] + 0 <= 1000 && b[3] != "" && b[3] + 0 <= 1000) n++ } END { print (n == 3) ? "pass" : "fail" }')
-sum "criteria (all 3 runs): 1 exact 1,000 sold + invariants=$c1v  2 zero non-201/409 and dropped=$c2v  3 p99<=1s for 201 and 409=$c3v"
+sum "criterion 1 split (all 3 runs): final stock/holding range check=$c1r  DB sales target S=1000=$c1s (S: $(col 17 | paste -sd/))  201 target 1,000=$c1c (201: $(col 2 | paste -sd/))  criterion 1 overall=$c1v"
+grep '^target-' "$T" | awk -F'\t' '$19 ~ /^[0-9]+$/ && $19 > 0 && $17 < 1000 { printf "  %s: no stock range violation in the final state, but the sales target was not met (S=%s delta=%s); this inequality alone does not show that no double release happened during the run\n", $1, $17, $19 }' >>"$SUM"
+sum "criteria (all 3 runs): 1 overall=$c1v  2 zero non-201/409 and dropped=$c2v  3 p99<=1s for 201 and 409=$c3v"
 
 # ---------------------------------------------------------------- 4. 처음부터 매진
 # 잔여 0인 열차 5에 거절 경로만 보낸다. 201은 0건이어야 한다(어긋나면 그대로 적는다).
 sum ""
 sum "== 4. sold out from the start (train 5: 0 available, 1,000 ACTIVE holds; 1000/s, $DUR; values observed under the ${VUS}-VU limit)"
+fresh_app soldout soldout-warmup no
 measure soldout hold 5 1000 "$DUR"
 sum "$LINE"
 so=""
 [ "${R201:-0}" != 0 ] && so="$so NOT OK (201=$R201)"
 { [ "${HOLDS:-}" != 1000 ] || [ "${SOLD:-}" != 1000 ]; } && so="$so NOT OK (train5 holds=${HOLDS:-?} sold=${SOLD:-?}, expected 1000/1000)"
-sum "sold-out check (201=0, train5 holds=1000 sold=1000):${so:- ok}"
-say "sold-out done (201=$R201 409=$R409 bad=$BAD dropped=$RDROP)"
+[ "$METHOD" = redis ] && [ "${R_FIN:-}" != 0 ] && so="$so NOT OK (train5 R=${R_FIN:-?}, expected 0)"
+sum "sold-out check (201=0, train5 holds=1000 sold=1000$([ "$METHOD" = redis ] && echo ' R=0')):${so:- ok}"
+say "sold-out done (201=$R201 409=$R409 bad=$BAD [500=$N500 503=$N503] dropped=$RDROP)"
 
 # ---------------------------------------------------------------- 5. 표본용 실행 (진단)
-# 애플리케이션을 내리고 HikariCP 진단 설정으로 다시 띄운 뒤, 초기화와 예열을 같은 절차로 다시 하고 돌린다.
+# HikariCP 진단 설정으로 다시 띄운다. 종료 확인, 초기화, 재구성, 시작 뒤 확인, 예열은 다른 반복과 같은 절차다.
 # 풀 대기 값과 Connection not added 줄 수는 이 실행의 진단값이다. 앞선 실행의 값이 아니다.
-drain || fail sample-restart "requests still in progress after 120s before the restart"
-stop_app
-APPLOG=$RUNDIR/app-sample.log
-start_app yes
 sum ""
-sum "== 5. sample run (diagnostic): app restarted with HikariPool debug log and housekeeping ${HIKARI_PERIOD_MS}ms (JAVA_TOOL_OPTIONS on that gradlew command only); java=${JAVA_VER:-unknown}; log $APPLOG"
-warmup_run sample-warmup
-# 정리 작업 주기가 실제로 적용됐는지: 두 번째 예열이 끝날 때까지 app-sample.log에 남은 Pool stats 줄의 간격(중앙값)
+sum "== 5. sample run (diagnostic): app restarted with HikariPool debug log and housekeeping ${HIKARI_PERIOD_MS}ms (JAVA_TOOL_OPTIONS on that gradlew command only)"
+fresh_app sample sample-warmup yes
+sum "sample app: java=${JAVA_VER:-unknown}; log $APPLOG"
+# 정리 작업 주기가 실제로 적용됐는지: 이 시작의 예열이 끝날 때까지 app-sample.log에 남은 Pool stats 줄의 간격(중앙값)
 HK=$(hikari_lines | gawk '$2 == "stats" { if (n > 0) d[n] = $1 - p; p = $1; n++ } END { if (n < 2) { print "n/a"; exit } m = asort(d); printf "%.2f %d", d[int((m + 1) / 2)], n }')
 if [ "$HK" = n/a ]; then
 	sum "hikari pool stats: fewer than 2 lines in $APPLOG -> pool wait NOT observed in this run"
 else
 	set -- $HK
 	applied=no; awk -v m="$1" -v p="$HIKARI_PERIOD_MS" 'BEGIN { exit !(m <= p / 1000 * 1.5) }' && applied=yes
-	sum "hikari pool stats: median interval ${1}s over $2 lines until the second warmup end (requested ${HIKARI_PERIOD_MS}ms) -> period applied=$applied"
+	sum "hikari pool stats: median interval ${1}s over $2 lines until the warmup end of this start (requested ${HIKARI_PERIOD_MS}ms) -> period applied=$applied"
 fi
 sum "sample run (train 1, 1000/s, $DUR; pg_stat_activity per connection and :$PORT connections every second; the pg_stat_activity sampler calls docker exec every second during this run; numbers of this run are diagnostics, not results)"
 measure sample hold 1 1000 "$DUR"
 sum "$LINE"
+# 연결별 표본이 실제로 찍혔는지(연결 이름 train-reservation으로 고른다). 0행이면 표본의 집계는 비어 있다.
+sum "sample-pg.txt rows (connections named $JDBC_APP, one row per connection per second): $(wc -l <"$RUNDIR/sample-pg.txt" 2>/dev/null || echo 'file missing')"
 gawk '
 	function second(t) { return int(t) }
 	ARGIND == 1 {

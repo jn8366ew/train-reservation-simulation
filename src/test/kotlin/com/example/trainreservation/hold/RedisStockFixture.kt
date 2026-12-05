@@ -16,6 +16,11 @@ class RedisStockFixture(private val redis: StringRedisTemplate) {
 		redis.opsForValue().set(RedisSeatStore.VALID_KEY, "1")
 	}
 
+	// 다른 키를 지우지 않고 열차 하나의 재고 키만 넣는다. 테스트가 만든 열차에 처음 재고를 줄 때 쓴다.
+	fun load(trainId: Long, total: Int) {
+		redis.opsForValue().set(RedisSeatStore.stockKey(trainId), total.toString())
+	}
+
 	fun stock(trainId: Long): String? = redis.opsForValue().get(RedisSeatStore.stockKey(trainId))
 
 	fun valid(): String? = redis.opsForValue().get(RedisSeatStore.VALID_KEY)

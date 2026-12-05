@@ -33,6 +33,7 @@ fun holdCreationResponse(result: HoldCreation): ResponseEntity<Any> = when (resu
 		HoldRejection.TRAIN_NOT_FOUND -> reject(HttpStatus.NOT_FOUND, result.reason.name)
 		HoldRejection.NOT_ENOUGH_SEATS, HoldRejection.USER_LIMIT_EXCEEDED -> reject(HttpStatus.CONFLICT, result.reason.name)
 		HoldRejection.REQUEST_KEY_CONFLICT -> reject(HttpStatus.UNPROCESSABLE_CONTENT, result.reason.name)
+		HoldRejection.SEAT_STORE_UNAVAILABLE -> reject(HttpStatus.SERVICE_UNAVAILABLE, result.reason.name)
 	}
 }
 

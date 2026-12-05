@@ -48,6 +48,7 @@ class ResponseMappingTest {
 			Case("재고 부족", holdCreationResponse(HoldCreation.Rejected(HoldRejection.NOT_ENOUGH_SEATS)), 409, "NOT_ENOUGH_SEATS"),
 			Case("1인 한도 초과", holdCreationResponse(HoldCreation.Rejected(HoldRejection.USER_LIMIT_EXCEEDED)), 409, "USER_LIMIT_EXCEEDED"),
 			Case("같은 요청 키에 다른 내용", holdCreationResponse(HoldCreation.Rejected(HoldRejection.REQUEST_KEY_CONFLICT)), 422, "REQUEST_KEY_CONFLICT"),
+			Case("재고 저장소를 쓸 수 없음", holdCreationResponse(HoldCreation.Rejected(HoldRejection.SEAT_STORE_UNAVAILABLE)), 503, "SEAT_STORE_UNAVAILABLE"),
 
 			Case("결제 SUCCEEDED", paymentResponse(PaymentOutcome.Confirmed), 200, null),
 			Case("결제 FAILED", paymentResponse(PaymentOutcome.Failed), 200, null),

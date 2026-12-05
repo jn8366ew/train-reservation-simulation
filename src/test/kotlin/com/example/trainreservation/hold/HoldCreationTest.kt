@@ -13,7 +13,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 
 // 테스트 메서드의 트랜잭션 롤백에 의존하지 않는다(작업 규칙 6절). 테스트마다 전용 열차와 사용자를 만든다.
-// 두 생성 방식에 같은 테스트를 돌리려고 방식마다 하위 클래스를 둔다(작업 규칙 6절, ADR 0009).
+// 세 생성 방식에 같은 테스트를 돌리려고 방식마다 하위 클래스를 둔다(작업 규칙 6절, ADR 0009, 0010).
 abstract class HoldCreationTest {
 
 	@Autowired
@@ -149,10 +149,11 @@ abstract class HoldCreationTest {
 		assertEquals(0, availableSeats(trainB))
 	}
 
-	private fun newTrain(totalSeats: Int): Train =
+	// 판매 가능 수량을 두는 자리가 방식마다 다르다(ADR 0010 T14). Redis 방식의 하위 클래스는 재고 키를 함께 넣고 R을 읽는다.
+	protected open fun newTrain(totalSeats: Int): Train =
 		trains.save(Train(totalSeats = totalSeats, availableSeats = totalSeats, unitPrice = 50_000))
 
-	private fun availableSeats(train: Train): Int = trains.findById(train.id!!).orElseThrow().availableSeats
+	protected open fun availableSeats(train: Train): Int = trains.findById(train.id!!).orElseThrow().availableSeats
 
 	private fun holdsOf(userId: String): List<Hold> = holds.findAll().filter { it.userId == userId }
 }

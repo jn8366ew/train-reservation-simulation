@@ -56,6 +56,18 @@ class RedisSeatStore(private val redis: StringRedisTemplate) {
 		}
 	}
 
+	// ADR 0010 "되돌림의 결과": 신뢰 표시 삭제만 한다. 재고나 실행 기록을 복원하거나 초기화하지 않는다(재구성 기능이 아니다).
+	// 삭제의 실패가 호출자의 원래 결과나 예외를 덮어쓰지 않게 예외를 내보내지 않고, 삭제했는지만 돌려준다.
+	fun invalidate(): Boolean =
+		try {
+			redis.delete(VALID_KEY)
+			log.error("신뢰 표시를 지웠다(재구성 전까지 거절한다)")
+			true
+		} catch (e: RuntimeException) {
+			log.error("신뢰 표시를 지우지 못했다", e)
+			false
+		}
+
 	// 스크립트와 키·인자의 배치를 한곳에서 정한다. 테스트가 같은 스크립트를 직접 실행할 때도 이것을 쓴다(원문을 복사하지 않는다).
 	internal fun reserveCall(executionId: UUID, trainId: Long, seats: Int) =
 		ScriptCall(RESERVE, listOf(VALID_KEY, stockKey(trainId), execKey(executionId)), listOf(trainId.toString(), seats.toString()))

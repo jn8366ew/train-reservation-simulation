@@ -32,6 +32,9 @@ enum class HoldRejection {
 	USER_LIMIT_EXCEEDED,
 	REQUEST_KEY_CONFLICT,
 	TRAIN_NOT_FOUND,
+
+	// 명세 16절: 재고 저장소를 쓸 수 없거나 믿을 수 없음(Redis 방식).
+	SEAT_STORE_UNAVAILABLE,
 }
 
 @Service

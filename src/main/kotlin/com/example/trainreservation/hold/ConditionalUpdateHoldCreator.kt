@@ -67,24 +67,12 @@ class ConditionalUpdateReads(
 			),
 		) { row, _ -> snapshot(row, userId, requestKey) }!!
 
-	private fun snapshot(row: ResultSet, userId: String, requestKey: String): HoldCreationSnapshot {
-		val existing = row.getObject("hold_id", java.lang.Long::class.java)?.let { holdId ->
-			Hold(
-				trainId = row.getLong("hold_train_id"),
-				userId = userId,
-				seats = row.getInt("hold_seats"),
-				status = HoldStatus.valueOf(row.getString("hold_status")),
-				expiresAt = row.getObject("hold_expires_at", OffsetDateTime::class.java).toInstant(),
-				requestKey = requestKey,
-				currentAttemptId = row.getObject("hold_current_attempt_id", java.lang.Long::class.java)?.toLong(),
-			).also { it.id = holdId.toLong() }
-		}
-		return HoldCreationSnapshot(
-			existing = existing,
+	private fun snapshot(row: ResultSet, userId: String, requestKey: String): HoldCreationSnapshot =
+		HoldCreationSnapshot(
+			existing = existingHold(row, userId, requestKey),
 			availableSeats = row.getObject("available_seats", Integer::class.java)?.toInt(),
 			ownedSeats = row.getLong("owned_seats"),
 		)
-	}
 
 	private companion object {
 		// 한 행짜리 출발점(select 1)에 기존 선점과 열차를 왼쪽 조인한다. 열차가 없어도 행이 하나 나와,
@@ -102,6 +90,20 @@ class ConditionalUpdateReads(
 		""".trimIndent()
 	}
 }
+
+// 읽기 단계 문장의 hold_ 열로 기존 선점의 사본을 만든다. 영속성 컨텍스트에 붙어 있지 않다. Redis 방식의 읽기 단계도 같은 열을 읽는다.
+internal fun existingHold(row: ResultSet, userId: String, requestKey: String): Hold? =
+	row.getObject("hold_id", java.lang.Long::class.java)?.let { holdId ->
+		Hold(
+			trainId = row.getLong("hold_train_id"),
+			userId = userId,
+			seats = row.getInt("hold_seats"),
+			status = HoldStatus.valueOf(row.getString("hold_status")),
+			expiresAt = row.getObject("hold_expires_at", OffsetDateTime::class.java).toInstant(),
+			requestKey = requestKey,
+			currentAttemptId = row.getObject("hold_current_attempt_id", java.lang.Long::class.java)?.toLong(),
+		).also { it.id = holdId.toLong() }
+	}
 
 @Component
 @ConditionalOnProperty(name = ["reservation.hold-creation"], havingValue = "conditional-update")

@@ -132,6 +132,7 @@ class RedisIncompleteRunTest {
 		val error = evalShaError(load(call), call)
 
 		println("T15 관측 오류 [쓰기 전, 재고 값 abc]: $error")
+		assertEquals("SEATSTORE invalid stock value", error)
 		assertNull(fixture.valid())
 		assertEquals("abc", fixture.stock(TRAIN_A))
 		assertNull(fixture.released(HOLD))
@@ -147,6 +148,7 @@ class RedisIncompleteRunTest {
 		val error = evalShaError(load(call), call)
 
 		println("T15 관측 오류 [쓰기 전, seats 없는 기록]: $error")
+		assertEquals("SEATSTORE invalid exec record", error)
 		assertNull(fixture.valid())
 		assertEquals("10", fixture.stock(TRAIN_A))
 		assertEquals(incomplete, fixture.record(execution))

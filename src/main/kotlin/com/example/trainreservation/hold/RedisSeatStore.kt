@@ -89,10 +89,11 @@ class RedisSeatStore(private val redis: StringRedisTemplate) {
 		val error = SeatStoreScriptError(message, cause)
 		try {
 			redis.delete(VALID_KEY)
+			log.error("Redis 재고 스크립트 오류. 신뢰 표시를 지웠다(재구성 전까지 거절한다): {}", message)
 		} catch (e: RuntimeException) {
 			error.addSuppressed(e)
+			log.error("Redis 재고 스크립트 오류. 보조 삭제로 신뢰 표시를 지우지 못했다: {}", message, e)
 		}
-		log.error("Redis 재고 스크립트 오류. 신뢰 표시를 지웠다(재구성 전까지 거절한다): {}", message)
 		return error
 	}
 
@@ -155,9 +156,16 @@ if valid ~= '1' then return {'UNTRUSTED'} end
 
 		// 확보. KEYS = 신뢰 표시, 재고 키, 실행 기록 키. ARGV = 열차, 수량.
 		// 변경 구간은 차감 → 완전한 RESERVED 기록이다(쓰기 순서). 앞 명령이 실패하면 다음 변경을 하지 않는다.
+		// 9자리를 넘는 정상 모양의 수량(big)은 클라이언트가 보낼 수 있는 값이라 오류(신뢰 표시 삭제)로 보내지 않는다.
+		// 수로 바꾸지 않고 모양으로만 판단한다. R은 9자리 이하라 채울 수 없으므로, 다른 판단을 지금 순서대로 한 뒤 마지막 재고 판단에서 부족이다.
 		private const val RESERVE_SOURCE = "#!lua\n" + COMMON + """
-local n = count(ARGV[2])
-if n == nil or n == 0 or not string.match(ARGV[1], '^%d+$') then return fail('SEATSTORE invalid arguments') end
+local big = #ARGV[2] > 9 and string.match(ARGV[2], '^[1-9]%d*$') ~= nil
+local n = nil
+if not big then
+  n = count(ARGV[2])
+  if n == nil or n == 0 then return fail('SEATSTORE invalid arguments') end
+end
+if not string.match(ARGV[1], '^%d+$') then return fail('SEATSTORE invalid arguments') end
 local stock = redis.pcall('GET', KEYS[2])
 if failed(stock) then return fail(stock.err) end
 if stock == false then return {'NO_STOCK_KEY'} end
@@ -172,7 +180,7 @@ if #flat > 0 then
   if state == 'RESERVED' then return {'RESERVED'} end
   return {'ALREADY_UNDONE'}
 end
-if r < n then return {'NOT_ENOUGH'} end
+if big or r < n then return {'NOT_ENOUGH'} end
 local d = redis.pcall('DECRBY', KEYS[2], ARGV[2])
 if failed(d) then return fail(d.err) end
 local h = redis.pcall('HSET', KEYS[3], 'train', ARGV[1], 'seats', ARGV[2], 'state', 'RESERVED')

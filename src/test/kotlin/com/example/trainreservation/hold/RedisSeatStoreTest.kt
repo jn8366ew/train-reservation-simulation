@@ -114,6 +114,18 @@ class RedisSeatStoreTest {
 	}
 
 	@Test
+	fun `8절 예상한 검증 거절과 16절 수량 - 9자리를 넘는 수량의 확보는 정해진 결과 부족이고 R과 기록과 신뢰 표시가 바뀌지 않는다`() {
+		// 요청 본문 검증(0 이하만 거절)을 통과하는 Int 값이다. 클라이언트가 보낼 수 있는 값은 스크립트 오류(신뢰 표시 삭제)에 닿지 않아야 한다.
+		val execution = UUID.randomUUID()
+
+		assertEquals(RedisStockResult.NotEnough, store.reserve(execution, TRAIN_A, 1_000_000_000))
+
+		assertEquals("10", fixture.stock(TRAIN_A))
+		assertEquals(emptyMap(), fixture.record(execution))
+		assertEquals("1", fixture.valid())
+	}
+
+	@Test
 	fun `8절 Redis의 기록과 반영 - 기록이 없는 실행 번호의 되돌림은 가산하지 않고 기록 없음을 돌려준다`() {
 		val execution = UUID.randomUUID()
 

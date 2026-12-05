@@ -47,7 +47,8 @@ K6_VERSION=v2.4.0
 PORT=18080
 DB=perf-pg
 VOL=perf-pg-data
-JDBC_APP='PostgreSQL JDBC Driver'
+# 예매 서버가 application.yaml의 ApplicationName으로 붙이는 이름(ADR 0010 재구성 B 단계). drain과 연결별 표본이 이 이름으로 세션을 고른다.
+JDBC_APP='train-reservation'
 # 표본용 실행에서만 켜는 HikariCP 정리 작업의 주기. JVM 시스템 속성이라 그 gradlew 명령에만 JAVA_TOOL_OPTIONS로 건다(ADR 0009).
 HIKARI_PERIOD_MS=1000
 

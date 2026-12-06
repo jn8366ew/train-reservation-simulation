@@ -2,7 +2,7 @@
 
 - 상태: 진행 중
 - 날짜: 2026-11-30
-- 기준: [ADR 0001](adr/0001-project-scope.md)의 1차 범위, 후속은 [ADR 0005](adr/0005-follow-up-branch-order.md), [ADR 0006](adr/0006-separate-process-mock-pg.md), [ADR 0007](adr/0007-mock-pg-fault-injection.md), [ADR 0008](adr/0008-concurrency-branch-and-measurement.md), [ADR 0009](adr/0009-conditional-update-hold-creation.md), [ADR 0010](adr/0010-redis-seat-stock.md), [ADR 0011](adr/0011-process-kill.md), [명세](spec/reservation-core.md)
+- 기준: [ADR 0001](adr/0001-project-scope.md)의 1차 범위, 후속은 [ADR 0005](adr/0005-follow-up-branch-order.md), [ADR 0006](adr/0006-separate-process-mock-pg.md), [ADR 0007](adr/0007-mock-pg-fault-injection.md), [ADR 0008](adr/0008-concurrency-branch-and-measurement.md), [ADR 0009](adr/0009-conditional-update-hold-creation.md), [ADR 0010](adr/0010-redis-seat-stock.md), [ADR 0011](adr/0011-process-kill.md), [ADR 0012](adr/0012-request-processing-model.md), [명세](spec/reservation-core.md)
 
 이 문서는 1차 범위와 후속의 진행 상황을 적는다. 규칙의 내용은 적지 않는다. 명세를 본다.
 
@@ -14,7 +14,7 @@
 
 **1차가 완료됐다.** ADR 0001의 완료 기준 네 항목을 아래 근거로 체크했다. 네 기준의 근거는 인스턴스가 하나라는 가정(명세 7절) 위에 있다.
 
-후속은 외부 연동 갈래부터 한다(ADR 0005). 6단계는 끝났다(ADR 0006의 완료 기준 네 항목). 7단계가 끝났다. 외부 연동 갈래는 여기서 멈추고 동시성 제어 갈래로 넘어왔다(ADR 0007). 8단계(ADR 0008)가 끝났다. 9단계는 DB 안의 조건부 UPDATE다(ADR 0009). 9단계가 끝났다(ADR 0009 완료 기준 대조는 [실험 6](experiments/06-conditional-update-hold-creation.md) 10절). 10단계는 선점 재고의 Redis 방식이다(ADR 0010). 결과가 어떻든 이 단계로 동시성 제어 갈래를 닫는다. 10-0(ADR 0010 채택과 문서 반영)이 끝났다. **10단계가 끝났다.** 닫는 분류는 "ADR 0010의 운영 전제와 검증 범위에서 안전 조건을 충족한 구현"이다(측정 대상 커밋 6e1a6bc, 외부 검토자 판정, 재측정 없음). 실제 장애 주입을 하지 않은 항목과 코드·문서 근거로 판단한 항목은 [실험 7](experiments/07-redis-hold-creation.md) 14절에 별도로 남겼다. ADR 0010 완료 기준 대조는 실험 7 13절이다. 이것으로 동시성 제어 갈래를 닫았다. 외부 연동 갈래의 미정 가운데 프로세스 강제 종료를 11단계로 한다(ADR 0011). **11단계가 끝났다.** B·C 두 지점 모두 ADR 0011의 기대대로였다(외부 검토자 판정, [실험 8](experiments/08-process-kill.md)). 12단계(요청 처리 모델 비교)가 남아 있다.
+후속은 외부 연동 갈래부터 한다(ADR 0005). 6단계는 끝났다(ADR 0006의 완료 기준 네 항목). 7단계가 끝났다. 외부 연동 갈래는 여기서 멈추고 동시성 제어 갈래로 넘어왔다(ADR 0007). 8단계(ADR 0008)가 끝났다. 9단계는 DB 안의 조건부 UPDATE다(ADR 0009). 9단계가 끝났다(ADR 0009 완료 기준 대조는 [실험 6](experiments/06-conditional-update-hold-creation.md) 10절). 10단계는 선점 재고의 Redis 방식이다(ADR 0010). 결과가 어떻든 이 단계로 동시성 제어 갈래를 닫는다. 10-0(ADR 0010 채택과 문서 반영)이 끝났다. **10단계가 끝났다.** 닫는 분류는 "ADR 0010의 운영 전제와 검증 범위에서 안전 조건을 충족한 구현"이다(측정 대상 커밋 6e1a6bc, 외부 검토자 판정, 재측정 없음). 실제 장애 주입을 하지 않은 항목과 코드·문서 근거로 판단한 항목은 [실험 7](experiments/07-redis-hold-creation.md) 14절에 별도로 남겼다. ADR 0010 완료 기준 대조는 실험 7 13절이다. 이것으로 동시성 제어 갈래를 닫았다. 외부 연동 갈래의 미정 가운데 프로세스 강제 종료를 11단계로 한다(ADR 0011). **11단계가 끝났다.** B·C 두 지점 모두 ADR 0011의 기대대로였다(외부 검토자 판정, [실험 8](experiments/08-process-kill.md)). 외부 연동 갈래의 미정 가운데 요청 처리 모델 비교를 12단계로 한다(ADR 0012, 줄인 범위).
 
 ## 0단계. 준비
 
@@ -481,6 +481,24 @@
 - [x] 11-3 실험 8 문서와 닫기: 두 지점의 결과, 한계 셋(A는 실제 강제 종료로 재현하지 않았다, B를 Redis 방식의 결제 복구 검증으로 쓰지 않는다, C의 재기동 관측은 자동 회복이 없다는 증명이 아니다), 만든 데이터베이스의 처리(소유자 승인 뒤)
   - 기록(2026-12-06): 실험 8 확정. ADR 0011 완료 기준 대조는 [실험 8](experiments/08-process-kill.md) 8절이다(모두 충족). 한계에 "대상 DB 세션이 종료 신호 없이 사라진 것은 이 구성(Docker의 포트 중계를 거친 연결)에서 지점마다 한 번 본 관측"을 더했다. 만든 데이터베이스 `kill_b`, `kill_b_pg`는 소유자 승인 뒤 지웠다(세션 0건 확인 → 삭제 → `pg_database`에 없음 확인). `perf` 데이터베이스, 컨테이너, 볼륨과 기록 폴더는 그대로 두었다
 
+## 12단계. 후속 — 요청 처리 모델 비교 (외부 연동 갈래)
+
+질문: PG 응답을 기다리는 동안 요청을 맡은 스레드가 세 방식(지금 방식, virtual thread, coroutine)에서 각각 어떻게 쓰이는가. 어느 방식이 빠른지, 어느 방식을 택할지는 결론 내지 않는다.
+
+기준은 [ADR 0012](adr/0012-request-processing-model.md)다. 결과는 실험 9 문서에 둔다. 관측 묶음은 일회용 스크립트이고 커밋하지 않는다(`docs/review-notes/12-request-model/`). 소유자가 돌리고 Claude Code가 판독한다. 예측과 달라도 세 방식을 모두 돌고 다른 점을 표시한다. 멈추는 것은 정합성이 깨졌을 때와 부하·기록 장치가 실패했을 때뿐이다. 결과를 보고 코드나 설정을 고치지 않는다.
+
+- [ ] 12-0 문서: ADR 0012 채택, ADR 0007 상태 표시와 변경 이력, ADR 목록, 이 문서
+- [ ] 12-1 구현: 결제 시작의 coroutine 경로(설정 `payment.start-model`, 기본 `blocking`, HTTP 구현에서만), JDK HttpClient의 비동기 호출, 비동기 요청 제한 시간(`spring.mvc.async.request-timeout: 70s`), 모의 PG의 응답 지연 설정(기본 0), 의존성 둘(`kotlinx-coroutines-core`, `kotlinx-coroutines-reactor`), 새 테스트 셋, 명세 11절 M7 줄과 13절, 작업 규칙 6절
+  - 조건: 기본 동작은 지금과 같고 기존 테스트를 고치지 않는다. `PaymentTransactions`는 바꾸지 않는다. suspend 함수에 `@Transactional`을 붙이지 않는다. 운영 코드에 테스트용 갈고리를 넣지 않는다
+  - 조건: coroutine 경로의 PG 호출도 지금 HTTP 구현과 같은 결과 대응을 지킨다(연결 실패와 타임아웃은 응답 없음, 200이 아닌 상태와 해석하지 못한 본문은 오류 로그와 응답 없음, 호출 타임아웃은 보낸 뒤부터 본문을 다 읽을 때까지)
+  - 조건: 원래 future를 보관하고 대기가 취소되거나 시간이 넘으면 원래 future에 `cancel(true)`를 부른다. 이 호출 고유의 시간 초과만 응답 없음으로 바꾸고 바깥 취소는 전파한다. 대기 쪽의 취소가 원래 future를 끝내지 않는다는 것을 kotlinx 1.11.0 소스로 확인한 뒤에 구현한다
+  - 조건: `NonCancellable`은 결과 반영 한 곳에만 둔다. 저장 결과의 기존 분기(이미 있는 시도, 거절)는 그대로 돌려준다
+  - 조건: 새 테스트 셋은 의도한 이유로 먼저 실패하는 것을 확인한다. 타임아웃 테스트를 PG 쪽 소켓이 닫혔다는 증거로 쓰지 않는다
+- [ ] 12-2 관측: 모의 PG 지연 10초, 동시 결제 400건, 방식마다 DB 초기화 뒤 한 번. 상태로 정한 관측 창의 스레드 묶음별 수와 상태와 요청 스택, 예매 DB 세션, 모의 PG 연결 수(보조), 경과 시간과 응답 코드, coroutine의 단계별 스레드, 끝난 뒤 정합성
+  - 조건: 예측은 ADR 0012에 있다. virtual thread와 coroutine을 함께 켜지 않는다. 만료 작업과 복구 작업은 끄고 관측한다
+  - 조건: 모의 PG 데이터베이스 `req_pg`를 새로 만든다(소유자 승인). 지우는 것은 소유자 승인 뒤다. 볼륨과 다른 컨테이너는 건드리지 않는다
+- [ ] 12-3 실험 9 문서와 닫기: 세 방식의 관측, 예측과의 대조, 한계(한 번씩의 관측, 방식의 선택은 결론 내지 않음, virtual thread의 스케줄러 차이, coroutine은 덤프에 나오지 않음, 취소 경계는 검증하지 않음), 만든 데이터베이스의 처리(소유자 승인 뒤)
+
 ## 후속 (10단계 뒤)
 
 동시성 제어 갈래는 10단계로 닫았다(ADR 0010 승인 5). 남은 미정(ADR 0008, 0009, 0010):
@@ -500,7 +518,7 @@
 - 상태 조회를 이용한 결과 확인
 - 웹훅(PG가 결과를 먼저 알려 주는 방식)
 - PG 취소 뒤 좌석 반환, 만료 후 재전송을 허용하는 기간의 상한
-- 요청 처리 모델 비교(virtual thread와 coroutine) → 12단계에서 다룬다
+- 요청 처리 모델 비교(virtual thread와 coroutine) → 12단계(ADR 0012)
 
 외부 연동 갈래에서 이번에 정하지 않은 것(ADR 0007의 미정). 필요해질 때 따로 정한다:
 

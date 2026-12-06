@@ -1,6 +1,6 @@
 # 0007. 별도 프로세스 모의 PG의 장애 주입
 
-- 상태: 보완됨(→ 0011)
+- 상태: 보완됨(→ 0011, 0012)
 - 날짜: 2026-12-03
 - 관련 문서: [0005](0005-follow-up-branch-order.md), [0006](0006-separate-process-mock-pg.md), [명세](../spec/reservation-core.md) 8절, 10절, 11절, 13절, [실험 3](../experiments/03-payment-expiration-race.md), [실험 4](../experiments/04-payment-failure-recovery.md)
 
@@ -113,3 +113,4 @@ HTTP 구현의 오류 로그는 이 기준으로 남긴다(명세 11절).
 
 - 2026-12-03: 채택.
 - 2026-12-06: 미정의 "프로세스 강제 종료"를 [0011](0011-process-kill.md)이 이어받았다. 이 문서의 결정은 바뀌지 않았다.
+- 2026-12-06: 미정의 "요청 처리 모델 비교"와, "응답 지연(M7)" 가운데 관측용 고정 지연을 [0012](0012-request-processing-model.md)가 이어받았다. 이 문서의 결정은 바뀌지 않았다.

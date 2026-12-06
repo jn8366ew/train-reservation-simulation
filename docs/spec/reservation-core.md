@@ -1,8 +1,8 @@
 # 예매 코어 명세
 
-- 상태: 1차와 6~10단계(ADR 0006, 0007, 0008, 0009, 0010)의 구현 기준
+- 상태: 1차와 6~10단계·12단계(ADR 0006, 0007, 0008, 0009, 0010, 0012)의 구현 기준
 - 날짜: 2026-11-30
-- 결정의 이유: [0001](../adr/0001-project-scope.md), [0002](../adr/0002-seat-release-and-deadline-policy.md), [0003](../adr/0003-state-model-and-transition-rules.md), [0004](../adr/0004-tech-stack.md), [0006](../adr/0006-separate-process-mock-pg.md), [0007](../adr/0007-mock-pg-fault-injection.md), [0008](../adr/0008-concurrency-branch-and-measurement.md), [0009](../adr/0009-conditional-update-hold-creation.md), [0010](../adr/0010-redis-seat-stock.md)
+- 결정의 이유: [0001](../adr/0001-project-scope.md), [0002](../adr/0002-seat-release-and-deadline-policy.md), [0003](../adr/0003-state-model-and-transition-rules.md), [0004](../adr/0004-tech-stack.md), [0006](../adr/0006-separate-process-mock-pg.md), [0007](../adr/0007-mock-pg-fault-injection.md), [0008](../adr/0008-concurrency-branch-and-measurement.md), [0009](../adr/0009-conditional-update-hold-creation.md), [0010](../adr/0010-redis-seat-stock.md), [0012](../adr/0012-request-processing-model.md)
 
 이 문서는 현재 유효한 규칙을 담는다. 구현하면서 규칙이 바뀌면 이 문서를 고치고, 바뀐 이유는 ADR (Architecture Decision Record)에 남긴다.
 
@@ -369,7 +369,7 @@ HTTP 구현은 별도 프로세스인 모의 PG를 HTTP로 호출한다.
 
 | 번호 | 장애 |
 |---|---|
-| M7 | 응답 지연. 1차의 가짜 구현에서는 M8, M10과 같은 모습이라 따로 주입하지 않는다. HTTP 구현에서도 아직 주입하지 않는다(ADR 0007 미정). |
+| M7 | 응답 지연. 1차의 가짜 구현에서는 M8, M10과 같은 모습이라 따로 주입하지 않는다. HTTP 구현의 모의 PG는 시작 설정값으로 모든 결제 응답을 정한 시간만큼 늦출 수 있다(기본 0, ADR 0012). 관측용이고 PG 호출 타임아웃보다 짧게 쓴다. 장애로서의 응답 지연(타임아웃을 넘는 지연)은 주입하지 않는다(ADR 0007 미정). |
 | M8 | 응답 유실(승인됐지만 응답이 도착하지 않음) |
 | M9 | 일시 장애(요청이 PG에 도달하지 못함) |
 | M10 | 처리 중 응답 |
@@ -516,6 +516,7 @@ Redis 방식(8절)에서만 다루는 상황이다. 위의 요청 식별, 선점
 | PENDING 복구 기준 | 90초 |
 | 1인 한도 | 열차 한 편당 4석 |
 | 복구 작업 주기 | 10초. 앞 실행이 끝난 뒤부터 센다. 만료 작업과 같은 방식이다 |
+| 비동기 요청 제한 시간 | 70초. 결제 시작의 coroutine 방식(ADR 0012)이 쓰는 MVC 비동기 요청의 기한이다. PG 호출 예산(60초)보다 길게 둔다. 저장과 결과 반영의 대기도 이 시간을 쓰고, 이 값만으로 모든 요청의 응답 코드를 보장하지 않는다 |
 | Redis 명령 제한 시간 | 1초. 초기 예시값이다. 측정으로 고른 값이 아니고, HTTP 요청 전체의 시간 상한도 아니다. Redis 방식(8절)에서 Redis 명령 하나의 응답을 기다리는 최대 시간이다. 넘기면 결과 불명이다 |
 | 만료 작업 주기 | 10초. 만료된 좌석은 최대 한 주기만큼 늦게 판매 가능 수량에 반영된다. 만료 작업이 다른 주기 작업을 기다리지 않을 때 성립한다. 그래서 스케줄러 스레드 수를 주기 작업 수와 같게 둔다(ADR 0007) |
 

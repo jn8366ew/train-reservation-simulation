@@ -3,3 +3,7 @@
 spring:
   application:
     name: mock-pg
+
+# ADR 0012: 결제 응답을 늦추는 시간(관측용). 도달 못함(503)에는 적용하지 않는다. 띄울 때 --mock-pg.response-delay=10s처럼 준다.
+mock-pg:
+  response-delay: 0s

@@ -5,6 +5,11 @@ interface PaymentGateway {
 	fun pay(attemptId: Long, idempotencyKey: String, amount: Long): PgResponse
 }
 
+// ADR 0012: 결제 시작의 coroutine 경로가 쓰는 PG 호출. 스레드를 붙잡지 않고 응답을 기다린다. HTTP 구현만 제공한다.
+interface SuspendingPaymentGateway {
+	suspend fun payAwait(attemptId: Long, idempotencyKey: String, amount: Long): PgResponse
+}
+
 sealed interface PgResponse {
 	data object Approved : PgResponse
 

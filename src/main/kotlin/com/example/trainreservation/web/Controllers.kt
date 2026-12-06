@@ -5,8 +5,10 @@ import com.example.trainreservation.hold.HoldRejection
 import com.example.trainreservation.hold.HoldService
 import com.example.trainreservation.hold.SeatStock
 import com.example.trainreservation.hold.SeatStoreUnavailableException
+import com.example.trainreservation.payment.CoroutinePaymentService
 import com.example.trainreservation.payment.PaymentService
 import com.example.trainreservation.payment.ReservationQueryService
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.http.ResponseEntity
 import org.springframework.http.converter.HttpMessageNotReadableException
 import org.springframework.web.bind.annotation.ExceptionHandler
@@ -30,21 +32,26 @@ data class TrainBody(val trainId: Long, val availableSeats: Int)
 // 명세 16절: 헤더 값의 길이 상한. 컬럼 크기(varchar(100))와 같다. 넘는 값이 DB에서 500이 되지 않게 먼저 막는다.
 private const val MAX_HEADER_LENGTH = 100
 
-// 명세 16절: 헤더가 없거나 비었으면 서비스에 닿기 전에 400으로 거절한다. 사용자 ID를 먼저 본다.
+// 명세 16절: 헤더가 없거나 비었으면 서비스에 닿기 전에 400으로 거절한다. 사용자 ID를 먼저 본다. 통과하면 null이다.
+// 람다를 받지 않는 함수로 둔다. suspend 컨트롤러 함수(ADR 0012)도 같은 검사를 쓰기 위해서다.
+private fun headerRejection(userId: String?, requestKey: String?, needsRequestKey: Boolean): ResponseEntity<Any>? {
+	if (userId.isNullOrBlank()) return headerRejectionResponse(HeaderRejection.MISSING_USER_ID)
+	if (needsRequestKey && requestKey.isNullOrBlank()) return headerRejectionResponse(HeaderRejection.MISSING_REQUEST_KEY)
+	if (userId.length > MAX_HEADER_LENGTH || (requestKey?.length ?: 0) > MAX_HEADER_LENGTH) {
+		return headerRejectionResponse(HeaderRejection.INVALID_HEADER)
+	}
+	return null
+}
+
 // 통과한 값은 받은 문자열 그대로 쓴다(앞뒤 공백도 자르지 않는다).
 private fun withHeaders(
 	userId: String?,
 	requestKey: String?,
 	needsRequestKey: Boolean,
 	handle: (userId: String, requestKey: String?) -> ResponseEntity<Any>,
-): ResponseEntity<Any> {
-	if (userId.isNullOrBlank()) return headerRejectionResponse(HeaderRejection.MISSING_USER_ID)
-	if (needsRequestKey && requestKey.isNullOrBlank()) return headerRejectionResponse(HeaderRejection.MISSING_REQUEST_KEY)
-	if (userId.length > MAX_HEADER_LENGTH || (requestKey?.length ?: 0) > MAX_HEADER_LENGTH) {
-		return headerRejectionResponse(HeaderRejection.INVALID_HEADER)
-	}
-	return handle(userId, requestKey)
-}
+): ResponseEntity<Any> =
+	// 거절이 없으면 사용자 ID는 비어 있지 않다.
+	headerRejection(userId, requestKey, needsRequestKey) ?: handle(userId!!, requestKey)
 
 // 명세 16절: 수량을 읽을 수 없으면(소수, 숫자가 아닌 값) 잘못된 수량이다.
 // 본문이 있는 요청은 선점 생성뿐이라 읽기 실패를 모두 INVALID_SEATS로 본다.
@@ -83,11 +90,23 @@ class TrainController(
 	}
 }
 
+// 결제 시작(POST /holds/{id}/payments)은 처리 방식(ADR 0012의 payment.start-model)마다 컨트롤러가 다르다. 아래 두 컨트롤러 가운데 하나만 만든다.
 @RestController
-class HoldController(
-	private val holds: HoldService,
-	private val payments: PaymentService,
-) {
+class HoldController(private val holds: HoldService) {
+
+	@PostMapping("/holds/{id}/cancel")
+	fun cancel(
+		@PathVariable id: Long,
+		@RequestHeader(USER_ID_HEADER, required = false) userId: String?,
+	): ResponseEntity<Any> = withHeaders(userId, null, needsRequestKey = false) { user, _ ->
+		cancellationResponse(holds.cancel(user, id))
+	}
+}
+
+// 지금 방식: Tomcat 스레드가 요청 하나를 끝까지 맡는다. 설정이 없으면 이 방식이다.
+@RestController
+@ConditionalOnProperty(name = ["payment.start-model"], havingValue = "blocking", matchIfMissing = true)
+class BlockingPaymentController(private val payments: PaymentService) {
 
 	@PostMapping("/holds/{id}/payments")
 	fun startPayment(
@@ -97,13 +116,22 @@ class HoldController(
 	): ResponseEntity<Any> = withHeaders(userId, requestKey, needsRequestKey = true) { user, key ->
 		paymentResponse(payments.start(user, id, key!!))
 	}
+}
 
-	@PostMapping("/holds/{id}/cancel")
-	fun cancel(
+// ADR 0012의 coroutine 방식: suspend 함수라 Spring MVC가 비동기 처리로 넘긴다. 헤더 검사와 응답 코드 대응은 지금 방식과 같다.
+@RestController
+@ConditionalOnProperty(name = ["payment.start-model"], havingValue = "coroutine")
+class CoroutinePaymentController(private val payments: CoroutinePaymentService) {
+
+	@PostMapping("/holds/{id}/payments")
+	suspend fun startPayment(
 		@PathVariable id: Long,
 		@RequestHeader(USER_ID_HEADER, required = false) userId: String?,
-	): ResponseEntity<Any> = withHeaders(userId, null, needsRequestKey = false) { user, _ ->
-		cancellationResponse(holds.cancel(user, id))
+		@RequestHeader(REQUEST_KEY_HEADER, required = false) requestKey: String?,
+	): ResponseEntity<Any> {
+		headerRejection(userId, requestKey, needsRequestKey = true)?.let { return it }
+		// 거절이 없으면 두 헤더 모두 비어 있지 않다.
+		return paymentResponse(payments.start(userId!!, id, requestKey!!))
 	}
 }
 

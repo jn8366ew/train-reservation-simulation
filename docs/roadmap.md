@@ -487,13 +487,14 @@
 
 기준은 [ADR 0012](adr/0012-request-processing-model.md)다. 결과는 실험 9 문서에 둔다. 관측 묶음은 일회용 스크립트이고 커밋하지 않는다(`docs/review-notes/12-request-model/`). 소유자가 돌리고 Claude Code가 판독한다. 예측과 달라도 세 방식을 모두 돌고 다른 점을 표시한다. 멈추는 것은 정합성이 깨졌을 때와 부하·기록 장치가 실패했을 때뿐이다. 결과를 보고 코드나 설정을 고치지 않는다.
 
-- [ ] 12-0 문서: ADR 0012 채택, ADR 0007 상태 표시와 변경 이력, ADR 목록, 이 문서
-- [ ] 12-1 구현: 결제 시작의 coroutine 경로(설정 `payment.start-model`, 기본 `blocking`, HTTP 구현에서만), JDK HttpClient의 비동기 호출, 비동기 요청 제한 시간(`spring.mvc.async.request-timeout: 70s`), 모의 PG의 응답 지연 설정(기본 0), 의존성 둘(`kotlinx-coroutines-core`, `kotlinx-coroutines-reactor`), 새 테스트 셋, 명세 11절 M7 줄과 13절, 작업 규칙 6절
+- [x] 12-0 문서: ADR 0012 채택, ADR 0007 상태 표시와 변경 이력, ADR 목록, 이 문서 (037935a)
+- [x] 12-1 구현: 결제 시작의 coroutine 경로(설정 `payment.start-model`, 기본 `blocking`, HTTP 구현에서만), JDK HttpClient의 비동기 호출, 비동기 요청 제한 시간(`spring.mvc.async.request-timeout: 70s`), 모의 PG의 응답 지연 설정(기본 0), 의존성 둘(`kotlinx-coroutines-core`, `kotlinx-coroutines-reactor`), 새 테스트 둘(세 사례), 명세 11절 M7 줄과 13절, 작업 규칙 6절
   - 조건: 기본 동작은 지금과 같고 기존 테스트를 고치지 않는다. `PaymentTransactions`는 바꾸지 않는다. suspend 함수에 `@Transactional`을 붙이지 않는다. 운영 코드에 테스트용 갈고리를 넣지 않는다
   - 조건: coroutine 경로의 PG 호출도 지금 HTTP 구현과 같은 결과 대응을 지킨다(연결 실패와 타임아웃은 응답 없음, 200이 아닌 상태와 해석하지 못한 본문은 오류 로그와 응답 없음, 호출 타임아웃은 보낸 뒤부터 본문을 다 읽을 때까지)
   - 조건: 원래 future를 보관하고 대기가 취소되거나 시간이 넘으면 원래 future에 `cancel(true)`를 부른다. 이 호출 고유의 시간 초과만 응답 없음으로 바꾸고 바깥 취소는 전파한다. 대기 쪽의 취소가 원래 future를 끝내지 않는다는 것을 kotlinx 1.11.0 소스로 확인한 뒤에 구현한다
   - 조건: `NonCancellable`은 결과 반영 한 곳에만 둔다. 저장 결과의 기존 분기(이미 있는 시도, 거절)는 그대로 돌려준다
-  - 조건: 새 테스트 셋은 의도한 이유로 먼저 실패하는 것을 확인한다. 타임아웃 테스트를 PG 쪽 소켓이 닫혔다는 증거로 쓰지 않는다
+  - 조건: 새 테스트 둘(세 사례)은 의도한 이유로 먼저 실패하는 것을 확인한다. 타임아웃 테스트를 PG 쪽 소켓이 닫혔다는 증거로 쓰지 않는다
+  - 기록(2026-12-06): 기본 설정에서 기존 테스트를 고치지 않은 채 `./gradlew build` 통과. 새 테스트는 둘이고 세 사례를 덮는다(coroutine 경로 연결 확인 하나, 게이트웨이 테스트 하나에 연결 거절·늦은 헤더·느린 본문). 먼저 실패한 이유: 연결 확인은 비동기로 넘어가지 않음(`Async not started`), 게이트웨이는 연결 거절의 예외가 샘과 두 타임아웃의 2초 상한 초과. 의존성 해석: kotlinx-coroutines 1.11.0(core, reactor, 그리고 reactor가 끌어온 reactive), reactor-core 3.9.0. 대기 쪽의 취소가 원래 future를 끝내지 않는다는 것은 1.11.0 바이너리와 공개 문서로 확인했고 소스로는 확인하지 않았다(ADR 0012 감수한 것). MVC 비동기 처리를 쓰는 다른 경로는 없다(코드 검색)
 - [ ] 12-2 관측: 모의 PG 지연 10초, 동시 결제 400건, 방식마다 DB 초기화 뒤 한 번. 상태로 정한 관측 창의 스레드 묶음별 수와 상태와 요청 스택, 예매 DB 세션, 모의 PG 연결 수(보조), 경과 시간과 응답 코드, coroutine의 단계별 스레드, 끝난 뒤 정합성
   - 조건: 예측은 ADR 0012에 있다. virtual thread와 coroutine을 함께 켜지 않는다. 만료 작업과 복구 작업은 끄고 관측한다
   - 조건: 모의 PG 데이터베이스 `req_pg`를 새로 만든다(소유자 승인). 지우는 것은 소유자 승인 뒤다. 볼륨과 다른 컨테이너는 건드리지 않는다

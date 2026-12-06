@@ -45,6 +45,8 @@ ADR (Architecture Decision Record)은 이 프로젝트에서 되돌리기 비싼
 | [0011](0011-process-kill.md) | 프로세스 강제 종료 확인(11단계) | 채택 |
 | [0012](0012-request-processing-model.md) | 요청 처리 모델 비교(12단계) | 채택 |
 
+프로젝트를 12단계로 끝냈다(2026-12-06). 각 ADR의 '미정'에 남은 항목의 처분은 [로드맵](../roadmap.md)의 '후속'에 있다.
+
 ## 템플릿
 
 ```

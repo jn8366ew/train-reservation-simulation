@@ -14,7 +14,7 @@
 
 **1차가 완료됐다.** ADR 0001의 완료 기준 네 항목을 아래 근거로 체크했다. 네 기준의 근거는 인스턴스가 하나라는 가정(명세 7절) 위에 있다.
 
-후속은 외부 연동 갈래부터 한다(ADR 0005). 6단계는 끝났다(ADR 0006의 완료 기준 네 항목). 7단계가 끝났다. 외부 연동 갈래는 여기서 멈추고 동시성 제어 갈래로 넘어왔다(ADR 0007). 8단계(ADR 0008)가 끝났다. 9단계는 DB 안의 조건부 UPDATE다(ADR 0009). 9단계가 끝났다(ADR 0009 완료 기준 대조는 [실험 6](experiments/06-conditional-update-hold-creation.md) 10절). 10단계는 선점 재고의 Redis 방식이다(ADR 0010). 결과가 어떻든 이 단계로 동시성 제어 갈래를 닫는다. 10-0(ADR 0010 채택과 문서 반영)이 끝났다. 10-1은 a → b → c → d로 나눠 진행하고 있고, 10-1a와 10-1b가 끝났다.
+후속은 외부 연동 갈래부터 한다(ADR 0005). 6단계는 끝났다(ADR 0006의 완료 기준 네 항목). 7단계가 끝났다. 외부 연동 갈래는 여기서 멈추고 동시성 제어 갈래로 넘어왔다(ADR 0007). 8단계(ADR 0008)가 끝났다. 9단계는 DB 안의 조건부 UPDATE다(ADR 0009). 9단계가 끝났다(ADR 0009 완료 기준 대조는 [실험 6](experiments/06-conditional-update-hold-creation.md) 10절). 10단계는 선점 재고의 Redis 방식이다(ADR 0010). 결과가 어떻든 이 단계로 동시성 제어 갈래를 닫는다. 10-0(ADR 0010 채택과 문서 반영)이 끝났다. **10단계가 끝났다.** 닫는 분류는 "ADR 0010의 운영 전제와 검증 범위에서 안전 조건을 충족한 구현"이다(측정 대상 커밋 6e1a6bc, 외부 검토자 판정, 재측정 없음). 실제 장애 주입을 하지 않은 항목과 코드·문서 근거로 판단한 항목은 [실험 7](experiments/07-redis-hold-creation.md) 14절에 별도로 남겼다. ADR 0010 완료 기준 대조는 실험 7 13절이다. 이것으로 동시성 제어 갈래를 닫았다.
 
 ## 0단계. 준비
 
@@ -259,7 +259,7 @@
 
 질문: 성공 경로에서 열차 행을 고치지 않고 재고의 확보와 반환을 Redis에 맡기면, 같은 측정 구성에서 성공 처리율, 매진 시간, 201 p99가 앞뒤의 조건부 UPDATE 실행에 비해 어떻게 달라지는가. 초과 판매를 막는 안전 조건을 채운 구현인가.
 
-기준은 [ADR 0010](adr/0010-redis-seat-stock.md)이다. 목표 장면과 기준 셋은 ADR 0008과 같다. 결과는 실험 7 문서에 둔다. 단계를 닫을 때 "안전 조건을 충족한 구현"과 "미해결 안전 문제가 있어 채택하지 않는 실험" 가운데 하나로 기록한다(ADR 0010 완료 기준).
+기준은 [ADR 0010](adr/0010-redis-seat-stock.md)이다. 목표 장면과 기준 셋은 ADR 0008과 같다. 결과는 [실험 7](experiments/07-redis-hold-creation.md) 문서에 둔다. 단계를 닫을 때 "안전 조건을 충족한 구현"과 "미해결 안전 문제가 있어 채택하지 않는 실험" 가운데 하나로 기록한다(ADR 0010 완료 기준).
 
 - [x] 10-0 문서: ADR 0010 채택, ADR 0009 상태 표시, ADR 목록, 명세 머리·2·4·6·8·10·12·13·14·16절, 작업 규칙 4·5·6·9절, 이 문서, 기준안 파일 삭제
 - [x] 10-1 구현과 테스트: 의존성 추가(따로 승인), `RedisHoldCreator`와 `SeatStock`, Redis 스크립트, T1~T16, 세 방식의 공용 테스트, SQL 로그 확인, 되돌림의 판단의 완료 조건. a~d 네 작업으로 나눴다(중간 검토자와 외부 검토자 승인). 이 표시는 Redis 방식의 안전 검증이 끝났다는 뜻이 아니다. 닫는 분류는 10-2에서 한다. 남은 미검증은 커밋 응답 유실(10-2), "완료 통지 없음", T8의 최초 연결 실패, 접근 빈의 보조 삭제, 쓰기 사이의 Lua 코드 오류, 실제 메모리 부족과 서버 중단이다
@@ -375,7 +375,7 @@
       - 잠금 없는 열차 조회 두 건의 출처: `PaymentTransactions.begin`의 `trains.findById`(결제 금액 계산, H7 테스트가 지남)와 `RedisSeatStockTest` T10의 끝 단언(`SimpleJpaRepository.findById`). 둘 다 열차 행을 바꾸지 않는다. 잔여 조회의 `select count(*) from train`은 열차 존재 확인이다
       - 요청 하나의 두 연결 대여(읽기 단계, 쓰기 트랜잭션)는 겹치지 않는다. 같은 스레드에서 읽기 단계의 `Closing JPA EntityManager` 뒤에 쓰기 트랜잭션이 시작한다. T8의 정지 중 요청에는 `insert into hold`와 쓰기 트랜잭션이 없다
     - 기록 2(되돌림 판단의 완료 조건). 재현: 위 환경 변수로 `./gradlew test --tests "*.RedisHoldCreationTest" --tests "*.RedisConcurrentHoldTest" --rerun`
-      - 롤백 완료로 분류된 쓰기 260건(T4 같은 요청 키 140건, 그 밖 120건)이 모두 같은 순서다: `FE=> Bind`·`Execute`(준비된 ROLLBACK) → `<=BE CommandStatus(ROLLBACK)` → `<=BE ReadyForQuery(I)`(트랜잭션 밖) → `setAutoCommit = true` → `afterCompletion` DEBUG(`STATUS_ROLLED_BACK`) → `Closing JPA EntityManager after transaction` → 분류 DEBUG(`beforeCommit=false, afterCompletion=STATUS_ROLLED_BACK, outcome=ROLLED_BACK`) → 되돌림 `EVALSHA`. 롤백 응답부터 EntityManager 닫힘까지 같은 연결에 `FE=>`가 없다(Parse·Bind·Execute 포함)
+      - 롤백 완료로 분류된 쓰기 261건(T4 같은 요청 키 140건, 그 밖 121건)이 모두 같은 순서다(2026-12-06 정정: 처음에 260건으로 적었다. 생성 테스트의 T5 1건이 빠져 있었다. 중간 검토자와 외부 검토자가 각각 스크립트를 돌려 확인했다. 2026-12-06의 재집계가 직접 대조한 범위는 EntityManager 닫힘까지다. 실험 7 10절 기록 2): `FE=> Bind`·`Execute`(준비된 ROLLBACK) → `<=BE CommandStatus(ROLLBACK)` → `<=BE ReadyForQuery(I)`(트랜잭션 밖) → `setAutoCommit = true` → `afterCompletion` DEBUG(`STATUS_ROLLED_BACK`) → `Closing JPA EntityManager after transaction` → 분류 DEBUG(`beforeCommit=false, afterCompletion=STATUS_ROLLED_BACK, outcome=ROLLED_BACK`) → 되돌림 `EVALSHA`. 롤백 응답부터 EntityManager 닫힘까지 같은 연결에 `FE=>`가 없다(Parse·Bind·Execute 포함)
       - ROLLBACK 직전의 `ReadyForQuery`는 23505가 난 140건이 `E`(실패한 트랜잭션 안), 나머지 120건이 `T`다. 23505는 모두 같은 스레드의 ROLLBACK보다 먼저다
       - 연결 반환의 위치: Hibernate의 연결 처리 방식이 `DELAYED_ACQUISITION_AND_HOLD`라 연결은 EntityManager를 닫을 때 풀로 돌아간다. 직접 관측(임시 기록용 테스트)에서 쓰기 트랜잭션을 권고 락에서 기다리게 한 뒤 Redis를 정지하고 락을 풀었다. 스레드가 `undoAfterRollback` 안에 있는 동안 Hikari 활성 연결 수가 0이었다(읽기 앞뒤 스택 모두 되돌림 안). 자동 커밋 복원(`setAutoCommit = true`)은 Hibernate가 하고, Hikari의 연결 상태 재설정 로그는 나오지 않았다
       - 관측값: 정지 중에 시간 초과한 되돌림은 풀린 직후 읽은 R(5)과 실행 기록(RESERVED)에서 반영이 보이지 않았다. 늦게 실행될 수 없다는 결론은 내리지 않는다
@@ -383,7 +383,7 @@
     - 관측했으나 설명하지 못한 것: 정지 중에 시간 초과한 확보는 늦게 실행됐는데(T8의 R 4, 실행 기록 셋), 시간 초과한 되돌림은 풀린 직후에 반영이 보이지 않았다(기록 2의 R 5, RESERVED). 10-2에서 실험 7 문서로 옮긴다
     - 미검증: T8의 최초 연결 실패, "완료 통지 없음"(코드 검토 근거: `afterCompletion`이 불리지 않으면 `completionStatus`가 null이라 `outcome()`이 UNKNOWN이다), 커밋 응답 유실(10-2)
     - 완료 범위: T1, T7, T8, T13과 결과 불명 분류(500)의 테스트가 닫혔다. 운영 코드의 변경은 완료 기록의 관측 로그뿐이고 동작은 바뀌지 않았다. 전체 빌드 715/0
-- [ ] 10-2 측정: `perf/redis-rebuild.sh`, `perf/run-all.sh`의 Redis 방식(따로 승인), 한 번 확인하고 기록할 것 넷, 세 실행(조건부 UPDATE → Redis 방식 → 조건부 UPDATE), 실험 7 문서의 결과와 판정, 닫는 규칙의 분류
+- [x] 10-2 측정: `perf/redis-rebuild.sh`, `perf/run-all.sh`의 Redis 방식(따로 승인), 한 번 확인하고 기록할 것 넷, 세 실행(조건부 UPDATE → Redis 방식 → 조건부 UPDATE), 실험 7 문서의 결과와 판정, 닫는 규칙의 분류
   - 조건: `ApplicationName` 설정과 `perf/run-all.sh`의 `JDBC_APP` 변경은 10-2의 측정 준비 작업으로 따로 먼저 커밋한다. 스크립트 변경은 그때 따로 승인받는다. 세 실행은 그 커밋에서 한다
   - 분할(중간 검토자와 외부 검토자 승인): 10-2a `ApplicationName`과 `JDBC_APP` → 10-2b 측정 준비(`perf/redis-rebuild.sh`, `perf/run-all.sh`의 Redis 방식, Redis 방식 불변 조건, `perf/commit-loss-relay/`의 중계) → 10-2c 한 번 확인하고 기록할 것 넷 → 10-2d 짧은 실행 둘과 세 실행 → 10-2e 실험 7 문서
   - 조건(누가 돌리나): `perf/run-all.sh`의 짧은 실행 둘과 본 측정 셋은 소유자가 Git Bash에서 직접 돌린다. Claude Code는 이 스크립트를 실행하지 않고 지켜보지도 않는다. 결과 폴더는 중간 검토자가 읽는다. 소유자가 "본 측정이 끝났다"고 알릴 때까지 저장소의 파일을 고치지 않는다. 세 실행은 같은 커밋, 같은 Docker 가상 머신 구간에서 하고, 연달아 돌릴 필요는 없다
@@ -455,11 +455,14 @@
       - 한가한 장면과 잔여 조회에서는 Redis 방식의 지연이 앞뒤 조건부 UPDATE보다 조금 컸다. 처음부터 매진에서는 409 p50이 컸고 p99는 두 기준 실행의 사이였다. 이 장면들의 관측값이고 "경합이 없으면 항상 느리다"로 일반화하지 않는다
     - 천장(`GET /trains/4`, 단계당 30초): 세 실행 모두 마지막 통과 단계는 초당 2,000건이었다. 초당 4,000건 단계는 연결 오류(44, 93, 28건)로 실패했다. 탐색 단계의 실패 결과이고, 실패에는 연결을 열고 닫는 경로가 섞인다
     - Docker 쪽 시계(진단 항목, 정지 조건 아님): `clock-monitor.txt`의 첫 기록과 마지막 기록 사이에서 달력 경과가 가동 시간 경과보다 4.681초 / 897.13초(0.52%), 5.028초 / 951.20초(0.53%), 4.910초 / 906.17초(0.54%) 더 컸다. 실행마다 약 0.5%다. 원인은 모른다. Windows 기준의 측정값은 보정하지 않는다. 이 결과는 DB가 놓인 VM의 시계 이상이 남은 환경에서 얻은 것이다. Windows 시계 검사의 통과를 DB 환경에 영향이 없었다는 근거로 쓰지 않는다
-    - 모든 반복 뒤의 불변 조건: 세 실행의 모든 반복에서 종료 확인 뒤 읽은 불변 조건이 통과였다. 목표 장면과 한가한 장면의 최종 S = 1000, 처음부터 매진의 열차 5 S = 1000. Redis 실행은 모든 반복에서 R = 0, Δ = 0, `seat:valid` 1, UNDONE 0, 반환 표시 0이었다. 천장 구간의 끝도 통과였다
+    - 모든 반복 뒤의 불변 조건: 세 실행의 모든 반복에서 종료 확인 뒤 읽은 불변 조건이 통과였다. 목표 장면과 한가한 장면의 최종 S = 1000, 처음부터 매진의 열차 5 S = 1000. Redis 실행의 일곱 구간에서 검사한 열차별 최종 기록 28행 모두 Δ = 0이었다. 목표 장면의 열차 1은 세 번 모두 R = 0이었다. 모든 반복에서 `seat:valid` 1, UNDONE 0, 반환 표시 0이었다. 천장 구간의 끝도 통과였다(2026-12-06 정정: daa8ce1에서 "Redis 실행은 모든 반복에서 R = 0, Δ = 0"으로 적어 모든 열차의 잔여가 0이었다고 읽혔다)
+  - 기록(10-2e, 2026-12-06): [실험 7](experiments/07-redis-hold-creation.md) 문서. 외부 검토자가 판정했고 중간 검토자가 근거를 저장소에서 확인했다. 재측정은 없다. 측정 대상 커밋은 6e1a6bc다
+    - 닫는 분류: "ADR 0010의 운영 전제와 검증 범위에서 안전 조건을 충족한 구현". 실제 장애 주입을 하지 않은 항목, 코드·문서 근거로 판단한 항목, 실제 사건으로 검증하지 않은 원인 분류, 원인을 모르는 관측은 실험 7 14절에 별도로 남겼다
+    - 되돌림의 판단의 순서: 관측한 순서는 롤백 완료 → 자동 커밋 복원 → 완료 통지 → EntityManager 닫힘이다. ADR 0010의 완료 조건 표현을 관측에 맞췄다(결정은 바뀌지 않았다)
 
 ## 후속 (10단계 뒤)
 
-동시성 제어 갈래는 10단계로 닫는다(ADR 0010 승인 5). 남은 미정(ADR 0008, 0009, 0010):
+동시성 제어 갈래는 10단계로 닫았다(ADR 0010 승인 5). 남은 미정(ADR 0008, 0009, 0010):
 
 - 판매 행사 전체에 걸친 1인 한도
 

@@ -19,6 +19,7 @@ import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.time.Duration
+import java.util.concurrent.CompletableFuture
 import kotlin.time.toKotlinDuration
 
 // 명세 13절의 PG 연결 타임아웃과 PG 호출 타임아웃, 그리고 모의 PG의 주소다.
@@ -79,15 +80,21 @@ class HttpPaymentGateway(
 			.header("Content-Type", MediaType.APPLICATION_JSON_VALUE)
 			.POST(HttpRequest.BodyPublishers.ofString(requestBody(attemptId, idempotencyKey, amount)))
 			.build()
-		// ofString의 future는 본문을 끝까지 읽은 뒤에 완료된다. 시간은 보낸 때부터 재므로 연결과 본문까지 PG 호출 타임아웃에 든다.
+		// ofString의 future는 본문을 끝까지 읽은 뒤에 완료된다. 보내기(sendAsync)도 제한 시간 블록 안에서 부르므로 연결과 본문까지 PG 호출 타임아웃에 든다.
 		// JDK의 HttpRequest.timeout은 본문을 덮지 않아 쓰지 않는다(JDK-8208693).
-		val future = httpClient.sendAsync(request, HttpResponse.BodyHandlers.ofString())
+		// 본문은 동기 경로(decodeToString)와 같게 UTF-8로 읽는다. 응답 헤더의 문자셋에 따라 해석이 갈리지 않게 하기 위해서다.
+		// 원래 future의 참조는 블록 밖에 둔다. 시간 초과와 바깥 취소 때 교환 취소를 시도하는 데 쓴다.
+		var future: CompletableFuture<HttpResponse<String>>? = null
 		val response = try {
-			// await()는 취소될 때 원래 future에 cancel(false)를 먼저 불러 뒤의 cancel(true)가 교환에 닿지 않는다. 그래서 asDeferred().await()로 기다린다.
-			withTimeoutOrNull(callTimeout.toKotlinDuration()) { future.asDeferred().await() }
+			withTimeoutOrNull(callTimeout.toKotlinDuration()) {
+				val sent = httpClient.sendAsync(request, HttpResponse.BodyHandlers.ofString(Charsets.UTF_8))
+				future = sent
+				// await()는 취소될 때 원래 future에 cancel(false)를 먼저 불러 뒤의 cancel(true)가 교환에 닿지 않는다. 그래서 asDeferred().await()로 기다린다.
+				sent.asDeferred().await()
+			}
 		} catch (e: CancellationException) {
 			// 바깥 요청의 취소는 삼키지 않고 전파한다. 교환 취소는 시도까지이고, PG가 이미 받은 요청과 승인 효과는 그대로일 수 있다.
-			future.cancel(true)
+			future?.cancel(true)
 			throw e
 		} catch (e: IOException) {
 			// 명세 11절: 연결 실패와 타임아웃은 응답 없음이고 오류 로그를 남기지 않는다.
@@ -95,7 +102,7 @@ class HttpPaymentGateway(
 		}
 		if (response == null) {
 			// 이 호출의 PG 호출 타임아웃. 교환 취소를 시도하고 응답 없음으로 다룬다.
-			future.cancel(true)
+			future?.cancel(true)
 			return PgResponse.NoResponse
 		}
 		return interpret(response.statusCode(), response.body(), attemptId)

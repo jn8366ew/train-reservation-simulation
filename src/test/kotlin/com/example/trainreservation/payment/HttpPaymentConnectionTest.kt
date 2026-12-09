@@ -6,15 +6,17 @@ import com.example.trainreservation.hold.HoldRepository
 import com.example.trainreservation.hold.HoldService
 import com.example.trainreservation.hold.HoldStatus
 import com.example.trainreservation.support.HttpPgTestControl
+import com.example.trainreservation.support.ALL_SEAT_NUMBERS
 import com.example.trainreservation.support.InvariantCheck
 import com.example.trainreservation.support.TestClock
-import com.example.trainreservation.train.Train
+import com.example.trainreservation.support.saveTrainWithSeats
 import com.example.trainreservation.train.TrainRepository
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.context.annotation.Import
+import org.springframework.jdbc.core.JdbcTemplate
 import tools.jackson.databind.json.JsonMapper
 import java.time.Instant
 import java.util.UUID
@@ -44,6 +46,9 @@ class HttpPaymentConnectionTest {
 	lateinit var attempts: PaymentAttemptRepository
 
 	@Autowired
+	lateinit var jdbc: JdbcTemplate
+
+	@Autowired
 	lateinit var clock: TestClock
 
 	@Autowired
@@ -68,9 +73,9 @@ class HttpPaymentConnectionTest {
 		val control = HttpPgTestControl(properties.baseUrl, jsonMapper)
 		// 결과 지정과 장애 설정은 전역이고 HTTP 계약 테스트와 같은 모의 PG를 쓴다. 다른 테스트의 뒷정리에 기대지 않게 기본값으로 맞춘다.
 		control.reset()
-		val train = trains.save(Train(totalSeats = 10, availableSeats = 10, unitPrice = 50_000))
+		val train = saveTrainWithSeats(trains, jdbc, ALL_SEAT_NUMBERS.take(10), 50_000)
 		clock.now = Instant.parse("2026-12-01T10:00:00Z")
-		val hold = assertIs<HoldCreation.Created>(holdService.create(user, train.id!!, 2, "key-" + UUID.randomUUID())).hold
+		val hold = assertIs<HoldCreation.Created>(holdService.create(user, train.id!!, listOf("A1", "A2"), "key-" + UUID.randomUUID())).hold
 
 		val result = payments.start(user, hold.id!!, "pay-1")
 

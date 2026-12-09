@@ -7,9 +7,12 @@ import com.example.trainreservation.hold.HoldRepository
 import com.example.trainreservation.hold.HoldService
 import com.example.trainreservation.hold.HoldStatus
 import com.example.trainreservation.hold.PaymentAttemptStatus
+import com.example.trainreservation.hold.SeatStock
+import com.example.trainreservation.support.ALL_SEAT_NUMBERS
 import com.example.trainreservation.support.InvariantCheck
 import com.example.trainreservation.support.TestClock
 import com.example.trainreservation.support.TestClockConfiguration
+import com.example.trainreservation.support.saveTrainWithSeats
 import com.example.trainreservation.train.Train
 import com.example.trainreservation.train.TrainRepository
 import org.junit.jupiter.api.AfterEach
@@ -17,6 +20,7 @@ import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.context.annotation.Import
+import org.springframework.jdbc.core.JdbcTemplate
 import java.time.Instant
 import java.util.UUID
 import kotlin.test.assertEquals
@@ -53,6 +57,12 @@ class PaymentTest {
 
 	@Autowired
 	lateinit var reservations: ReservationRepository
+
+	@Autowired
+	lateinit var seatStock: SeatStock
+
+	@Autowired
+	lateinit var jdbc: JdbcTemplate
 
 	@Autowired
 	lateinit var clock: TestClock
@@ -190,15 +200,15 @@ class PaymentTest {
 		assertEquals(1, fake.approvalCount(started.attemptId))
 	}
 
-	private fun newTrain(): Train = trains.save(Train(totalSeats = 10, availableSeats = 10, unitPrice = 50_000))
+	private fun newTrain(): Train = saveTrainWithSeats(trains, jdbc, ALL_SEAT_NUMBERS.take(10), 50_000)
 
 	private fun createHold(train: Train): Hold {
 		clock.now = Instant.parse("2026-12-01T10:00:00Z")
 		val key = "key-" + UUID.randomUUID()
-		return assertIs<HoldCreation.Created>(holdService.create(user, train.id!!, 2, key)).hold
+		return assertIs<HoldCreation.Created>(holdService.create(user, train.id!!, listOf("A1", "A2"), key)).hold
 	}
 
 	private fun reload(hold: Hold): Hold = holds.findById(hold.id!!).orElseThrow()
 
-	private fun availableSeats(train: Train): Int = trains.findById(train.id!!).orElseThrow().availableSeats
+	private fun availableSeats(train: Train): Int = seatStock.available(train.id!!)!!
 }

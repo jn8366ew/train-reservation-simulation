@@ -7,6 +7,7 @@ import com.example.trainreservation.hold.HoldCreation
 import com.example.trainreservation.hold.HoldRejection
 import com.example.trainreservation.hold.HoldStatus
 import com.example.trainreservation.hold.PaymentAttemptStatus
+import com.example.trainreservation.hold.SeatNumber
 import com.example.trainreservation.payment.PaymentOutcome
 import com.example.trainreservation.payment.PaymentRejection
 import org.junit.jupiter.params.ParameterizedTest
@@ -18,7 +19,15 @@ import kotlin.test.assertEquals
 // 서버 없이 변환 함수만 확인한다. 기대값은 명세 16절의 응답 코드 표에서 옮겼다.
 class ResponseMappingTest {
 
-	data class Case(val name: String, val response: ResponseEntity<Any>, val status: Int, val code: String?) {
+	// seats와 amount는 성공 응답 본문의 기대값이다. 거절 사례는 null이다.
+	data class Case(
+		val name: String,
+		val response: ResponseEntity<Any>,
+		val status: Int,
+		val code: String?,
+		val seats: List<String>? = null,
+		val amount: Long? = null,
+	) {
 		override fun toString() = name
 	}
 
@@ -27,6 +36,8 @@ class ResponseMappingTest {
 	fun `16절 응답 코드 - 서비스 결과를 응답 코드와 사유 코드로 바꾼다`(case: Case) {
 		assertEquals(case.status, case.response.statusCode.value())
 		assertEquals(case.code, (case.response.body as? ErrorBody)?.code)
+		assertEquals(case.seats, (case.response.body as? HoldBody)?.seats)
+		assertEquals(case.amount, (case.response.body as? HoldBody)?.amount)
 	}
 
 	companion object {
@@ -40,13 +51,17 @@ class ResponseMappingTest {
 			requestKey = "key-1",
 		).apply { id = 1 }
 
+		// 순서가 섞인 입력이다. 응답은 호차 → 번호의 숫자 오름차순이어야 한다(문자열 정렬이면 A10이 앞에 온다).
+		private val seats = listOf(SeatNumber('A', 10), SeatNumber('A', 2))
+		private val sortedSeats = listOf("A2", "A10")
+
 		@JvmStatic
 		fun cases() = listOf(
-			Case("선점 생성", holdCreationResponse(HoldCreation.Created(hold)), 201, null),
-			Case("선점 생성 재전송", holdCreationResponse(HoldCreation.Existing(hold)), 201, null),
-			Case("잘못된 수량", holdCreationResponse(HoldCreation.Rejected(HoldRejection.INVALID_SEATS)), 400, "INVALID_SEATS"),
+			Case("선점 생성", holdCreationResponse(HoldCreation.Created(hold, seats)), 201, null, sortedSeats, 100_000),
+			Case("선점 생성 재전송", holdCreationResponse(HoldCreation.Existing(hold, seats)), 201, null, sortedSeats, 100_000),
+			Case("잘못된 좌석 목록", holdCreationResponse(HoldCreation.Rejected(HoldRejection.INVALID_SEATS)), 400, "INVALID_SEATS"),
 			Case("열차 없음", holdCreationResponse(HoldCreation.Rejected(HoldRejection.TRAIN_NOT_FOUND)), 404, "TRAIN_NOT_FOUND"),
-			Case("재고 부족", holdCreationResponse(HoldCreation.Rejected(HoldRejection.NOT_ENOUGH_SEATS)), 409, "NOT_ENOUGH_SEATS"),
+			Case("이미 점유된 좌석", holdCreationResponse(HoldCreation.Rejected(HoldRejection.SEAT_TAKEN)), 409, "SEAT_TAKEN"),
 			Case("1인 한도 초과", holdCreationResponse(HoldCreation.Rejected(HoldRejection.USER_LIMIT_EXCEEDED)), 409, "USER_LIMIT_EXCEEDED"),
 			Case("같은 요청 키에 다른 내용", holdCreationResponse(HoldCreation.Rejected(HoldRejection.REQUEST_KEY_CONFLICT)), 422, "REQUEST_KEY_CONFLICT"),
 
@@ -58,8 +73,8 @@ class ResponseMappingTest {
 			Case("결제 소유자 아님", paymentResponse(PaymentOutcome.Rejected(PaymentRejection.NOT_OWNER)), 404, "HOLD_NOT_FOUND"),
 			Case("결제 상태상 불가", paymentResponse(PaymentOutcome.Rejected(PaymentRejection.NOT_PAYABLE)), 409, "NOT_PAYABLE"),
 
-			Case("취소", cancellationResponse(HoldCancellation.Cancelled(hold)), 200, null),
-			Case("재취소", cancellationResponse(HoldCancellation.Unchanged(hold)), 200, null),
+			Case("취소", cancellationResponse(HoldCancellation.Cancelled(hold, seats)), 200, null, sortedSeats, 100_000),
+			Case("재취소", cancellationResponse(HoldCancellation.Unchanged(hold, seats)), 200, null, sortedSeats, 100_000),
 			Case("취소 선점 없음", cancellationResponse(HoldCancellation.Rejected(CancelRejection.HOLD_NOT_FOUND)), 404, "HOLD_NOT_FOUND"),
 			Case("취소 소유자 아님", cancellationResponse(HoldCancellation.Rejected(CancelRejection.NOT_OWNER)), 404, "HOLD_NOT_FOUND"),
 			Case("취소 상태상 불가", cancellationResponse(HoldCancellation.Rejected(CancelRejection.NOT_CANCELLABLE)), 409, "NOT_CANCELLABLE"),

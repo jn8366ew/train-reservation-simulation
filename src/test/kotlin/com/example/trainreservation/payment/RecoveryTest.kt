@@ -9,9 +9,12 @@ import com.example.trainreservation.hold.HoldService
 import com.example.trainreservation.hold.HoldStatus
 import com.example.trainreservation.hold.PaymentAttemptStatus
 import com.example.trainreservation.hold.ReservationProperties
+import com.example.trainreservation.hold.SeatStock
+import com.example.trainreservation.support.ALL_SEAT_NUMBERS
 import com.example.trainreservation.support.InvariantCheck
 import com.example.trainreservation.support.TestClock
 import com.example.trainreservation.support.TestClockConfiguration
+import com.example.trainreservation.support.saveTrainWithSeats
 import com.example.trainreservation.train.Train
 import com.example.trainreservation.train.TrainRepository
 import org.junit.jupiter.api.AfterEach
@@ -63,6 +66,9 @@ class RecoveryTest {
 
 	@Autowired
 	lateinit var properties: ReservationProperties
+
+	@Autowired
+	lateinit var seatStock: SeatStock
 
 	@Autowired
 	lateinit var clock: TestClock
@@ -227,8 +233,8 @@ class RecoveryTest {
 
 	private fun newHold(): Pair<Train, Hold> {
 		clock.now = Instant.parse("2026-12-01T10:00:00Z")
-		val train = trains.save(Train(totalSeats = 10, availableSeats = 10, unitPrice = 50_000))
-		val hold = assertIs<HoldCreation.Created>(holdService.create(user, train.id!!, seats = 2, requestKey = "hold-1")).hold
+		val train = saveTrainWithSeats(trains, jdbc, ALL_SEAT_NUMBERS.take(10), 50_000)
+		val hold = assertIs<HoldCreation.Created>(holdService.create(user, train.id!!, listOf("A1", "A2"), requestKey = "hold-1")).hold
 		return train to hold
 	}
 
@@ -245,5 +251,5 @@ class RecoveryTest {
 
 	private fun reload(hold: Hold): Hold = holds.findById(hold.id!!).orElseThrow()
 
-	private fun availableSeats(train: Train): Int = trains.findById(train.id!!).orElseThrow().availableSeats
+	private fun availableSeats(train: Train): Int = seatStock.available(train.id!!)!!
 }

@@ -15,7 +15,7 @@ class TransitionWriter(
 	private val clock: Clock,
 ) {
 
-	// 명세 8절: 선점 상태, 결제 시도 상태, 재고, 예약을 한 트랜잭션에서 바꾼다. 선점 → 열차 순으로 잠근다.
+	// 선점 행을 잠근 뒤, 반환이 필요한 전이에서 그 선점의 좌석 연결을 비활성화한다.
 	fun apply(hold: Hold, attempt: PaymentAttempt?, transition: TransitionDecision.Transition) {
 		hold.status = transition.holdStatus
 		transition.attemptStatus?.let { status ->

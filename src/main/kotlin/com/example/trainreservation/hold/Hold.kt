@@ -57,7 +57,7 @@ interface HoldRepository : JpaRepository<Hold, Long> {
 	)
 	fun sumSeats(userId: String, trainId: Long, statuses: Collection<HoldStatus>): Long
 
-	// 명세 8절 조건부 UPDATE 방식: 사용자와 열차 단위의 트랜잭션 범위 권고 락. 커밋이나 롤백 때 풀린다.
+	// 명세 8절 선점 생성: 사용자와 열차 단위의 트랜잭션 범위 권고 락. 커밋이나 롤백 때 풀린다.
 	// 함수의 반환 형식 void를 읽지 않으려고 select 1 from으로 쓴다(ADR 0009).
 	@Query(value = "select 1 from pg_advisory_xact_lock(:userKey, :trainKey)", nativeQuery = true)
 	fun lockUserTrain(userKey: Int, trainKey: Int): Int

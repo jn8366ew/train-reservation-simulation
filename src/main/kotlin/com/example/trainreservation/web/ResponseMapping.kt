@@ -7,6 +7,7 @@ import com.example.trainreservation.hold.HoldCreation
 import com.example.trainreservation.hold.HoldRejection
 import com.example.trainreservation.hold.HoldStatus
 import com.example.trainreservation.hold.PaymentAttemptStatus
+import com.example.trainreservation.hold.SeatNumber
 import com.example.trainreservation.payment.PaymentOutcome
 import com.example.trainreservation.payment.PaymentRejection
 import org.springframework.http.HttpStatus
@@ -19,19 +20,27 @@ enum class HeaderRejection { MISSING_USER_ID, MISSING_REQUEST_KEY, INVALID_HEADE
 
 data class ErrorBody(val code: String)
 
-data class HoldBody(val holdId: Long, val trainId: Long, val seats: Int, val status: HoldStatus, val expiresAt: Instant)
+// 명세 16절: seats는 좌석 번호 목록이고 좌석 수는 따로 주지 않는다. amount는 선점에 저장된 금액이다.
+data class HoldBody(
+	val holdId: Long,
+	val trainId: Long,
+	val seats: List<String>,
+	val amount: Long,
+	val status: HoldStatus,
+	val expiresAt: Instant,
+)
 
 // 명세 16절: 결제 시작의 응답은 결제 시도의 현재 상태를 담는다.
 data class PaymentBody(val status: PaymentAttemptStatus)
 
 // 명세 16절: 첫 응답과 재전송의 코드는 같다.
 fun holdCreationResponse(result: HoldCreation): ResponseEntity<Any> = when (result) {
-	is HoldCreation.Created -> reply(HttpStatus.CREATED, holdBody(result.hold))
-	is HoldCreation.Existing -> reply(HttpStatus.CREATED, holdBody(result.hold))
+	is HoldCreation.Created -> reply(HttpStatus.CREATED, holdBody(result.hold, result.seats))
+	is HoldCreation.Existing -> reply(HttpStatus.CREATED, holdBody(result.hold, result.seats))
 	is HoldCreation.Rejected -> when (result.reason) {
 		HoldRejection.INVALID_SEATS -> reject(HttpStatus.BAD_REQUEST, result.reason.name)
 		HoldRejection.TRAIN_NOT_FOUND -> reject(HttpStatus.NOT_FOUND, result.reason.name)
-		HoldRejection.NOT_ENOUGH_SEATS, HoldRejection.USER_LIMIT_EXCEEDED -> reject(HttpStatus.CONFLICT, result.reason.name)
+		HoldRejection.SEAT_TAKEN, HoldRejection.USER_LIMIT_EXCEEDED -> reject(HttpStatus.CONFLICT, result.reason.name)
 		HoldRejection.REQUEST_KEY_CONFLICT -> reject(HttpStatus.UNPROCESSABLE_CONTENT, result.reason.name)
 	}
 }
@@ -48,8 +57,8 @@ fun paymentResponse(result: PaymentOutcome): ResponseEntity<Any> = when (result)
 }
 
 fun cancellationResponse(result: HoldCancellation): ResponseEntity<Any> = when (result) {
-	is HoldCancellation.Cancelled -> reply(HttpStatus.OK, holdBody(result.hold))
-	is HoldCancellation.Unchanged -> reply(HttpStatus.OK, holdBody(result.hold))
+	is HoldCancellation.Cancelled -> reply(HttpStatus.OK, holdBody(result.hold, result.seats))
+	is HoldCancellation.Unchanged -> reply(HttpStatus.OK, holdBody(result.hold, result.seats))
 	is HoldCancellation.Rejected -> when (result.reason) {
 		CancelRejection.HOLD_NOT_FOUND, CancelRejection.NOT_OWNER -> reject(HttpStatus.NOT_FOUND, HOLD_NOT_FOUND)
 		CancelRejection.NOT_CANCELLABLE -> reject(HttpStatus.CONFLICT, result.reason.name)
@@ -63,7 +72,9 @@ fun trainNotFoundResponse(): ResponseEntity<Any> = reject(HttpStatus.NOT_FOUND, 
 
 private const val HOLD_NOT_FOUND = "HOLD_NOT_FOUND"
 
-private fun holdBody(hold: Hold) = HoldBody(hold.id!!, hold.trainId, hold.seats, hold.status, hold.expiresAt)
+// 명세는 좌석 순서를 정하지 않는다. 같은 선점이 늘 같은 순서로 보이게 생성·재전송·취소 모두 호차 → 번호의 숫자 오름차순으로 준다.
+private fun holdBody(hold: Hold, seats: List<SeatNumber>) =
+	HoldBody(hold.id!!, hold.trainId, seats.sorted().map { it.toString() }, hold.amount, hold.status, hold.expiresAt)
 
 private fun reply(status: HttpStatus, body: Any): ResponseEntity<Any> = ResponseEntity.status(status).body(body)
 

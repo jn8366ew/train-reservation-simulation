@@ -8,14 +8,16 @@ import com.example.trainreservation.hold.HoldService
 import com.example.trainreservation.hold.HoldStatus
 import com.example.trainreservation.hold.PaymentAttemptStatus
 import com.example.trainreservation.hold.ReservationProperties
+import com.example.trainreservation.support.ALL_SEAT_NUMBERS
 import com.example.trainreservation.support.InvariantCheck
 import com.example.trainreservation.support.TestClock
 import com.example.trainreservation.support.TestClockConfiguration
-import com.example.trainreservation.train.Train
+import com.example.trainreservation.support.saveTrainWithSeats
 import com.example.trainreservation.train.TrainRepository
 import org.junit.jupiter.api.Test
 import org.springframework.boot.builder.SpringApplicationBuilder
 import org.springframework.context.ConfigurableApplicationContext
+import org.springframework.jdbc.core.JdbcTemplate
 import org.testcontainers.postgresql.PostgreSQLContainer
 import org.testcontainers.utility.DockerImageName
 import java.time.Instant
@@ -39,10 +41,14 @@ class RestartRecoveryTest {
 			val started = start(db).use { ctx ->
 				assertNoSchedulers(ctx)
 				ctx.getBean(TestClock::class.java).now = Instant.parse("2026-12-01T10:00:00Z")
-				val train = ctx.getBean(TrainRepository::class.java)
-					.save(Train(totalSeats = 10, availableSeats = 10, unitPrice = 50_000))
+				val train = saveTrainWithSeats(
+					ctx.getBean(TrainRepository::class.java),
+					ctx.getBean(JdbcTemplate::class.java),
+					ALL_SEAT_NUMBERS.take(10),
+					50_000,
+				)
 				val hold = assertIs<HoldCreation.Created>(
-					ctx.getBean(HoldService::class.java).create(user, train.id!!, seats = 2, requestKey = "hold-1"),
+					ctx.getBean(HoldService::class.java).create(user, train.id!!, listOf("A1", "A2"), requestKey = "hold-1"),
 				).hold
 				val payments = ctx.getBean(PaymentService::class.java)
 				val started = assertIs<PaymentBegin.Started>(payments.begin(user, hold.id!!, "pay-1"))

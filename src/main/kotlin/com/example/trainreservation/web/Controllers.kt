@@ -23,8 +23,9 @@ import org.springframework.web.bind.annotation.RestControllerAdvice
 const val USER_ID_HEADER = "X-User-Id"
 const val REQUEST_KEY_HEADER = "Idempotency-Key"
 
-// 수량이 없으면 null로 받아 서비스가 INVALID_SEATS로 거절하게 한다(명세 16절 400).
-data class HoldRequest(val seats: Int?)
+// 명세 16절 좌석 목록. 누락은 null로 받아 INVALID_SEATS로 거절한다.
+// 원소를 String?으로 받는 이유: null 원소가 형식 검증까지 와서 INVALID_SEATS가 되게 하기 위해서다. String으로 두면 null이 검사 없이 들어올 수 있다.
+data class HoldRequest(val seats: List<String?>?)
 
 data class TrainBody(val trainId: Long, val availableSeats: Int)
 
@@ -52,7 +53,7 @@ private fun withHeaders(
 	// 거절이 없으면 사용자 ID는 비어 있지 않다.
 	headerRejection(userId, requestKey, needsRequestKey) ?: handle(userId!!, requestKey)
 
-// 명세 16절: 수량을 읽을 수 없으면(소수, 숫자가 아닌 값) 잘못된 수량이다.
+// 명세 16절: 좌석 목록을 읽을 수 없으면(배열이 아닌 값 등) 잘못된 좌석 목록이다.
 // 본문이 있는 요청은 선점 생성뿐이라 읽기 실패를 모두 INVALID_SEATS로 본다.
 @RestControllerAdvice
 class RequestBodyAdvice {

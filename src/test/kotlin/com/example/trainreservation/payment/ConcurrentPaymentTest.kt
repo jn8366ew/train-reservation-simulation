@@ -9,10 +9,13 @@ import com.example.trainreservation.hold.HoldService
 import com.example.trainreservation.hold.HoldStatus
 import com.example.trainreservation.hold.PaymentAttemptStatus
 import com.example.trainreservation.hold.ReservationProperties
+import com.example.trainreservation.hold.SeatStock
+import com.example.trainreservation.support.ALL_SEAT_NUMBERS
 import com.example.trainreservation.support.InvariantCheck
 import com.example.trainreservation.support.TestClock
 import com.example.trainreservation.support.TestClockConfiguration
 import com.example.trainreservation.support.runConcurrently
+import com.example.trainreservation.support.saveTrainWithSeats
 import com.example.trainreservation.train.Train
 import com.example.trainreservation.train.TrainRepository
 import org.junit.jupiter.api.AfterEach
@@ -64,6 +67,9 @@ class ConcurrentPaymentTest {
 
 	@Autowired
 	lateinit var reservations: ReservationRepository
+
+	@Autowired
+	lateinit var seatStock: SeatStock
 
 	@Autowired
 	lateinit var clock: TestClock
@@ -191,14 +197,14 @@ class ConcurrentPaymentTest {
 	// 선점은 운영 경로로 만든다. 만료 시각은 돌려받은 선점에서 읽고 설정값을 테스트에 다시 적지 않는다(실험 3 문서 3절).
 	private fun newHold(): Pair<Train, Hold> {
 		clock.now = Instant.parse("2026-12-01T10:00:00Z")
-		val train = trains.save(Train(totalSeats = 100, availableSeats = 100, unitPrice = 50_000))
-		val hold = assertIs<HoldCreation.Created>(holdService.create(user, train.id!!, seats = 2, requestKey = "hold-1")).hold
+		val train = saveTrainWithSeats(trains, jdbc, ALL_SEAT_NUMBERS.take(100), 50_000)
+		val hold = assertIs<HoldCreation.Created>(holdService.create(user, train.id!!, listOf("A1", "A2"), requestKey = "hold-1")).hold
 		return train to hold
 	}
 
 	private fun reload(hold: Hold): Hold = holds.findById(hold.id!!).orElseThrow()
 
-	private fun availableSeats(train: Train): Int = trains.findById(train.id!!).orElseThrow().availableSeats
+	private fun availableSeats(train: Train): Int = seatStock.available(train.id!!)!!
 
 	private fun assertNoExceptions(results: List<Result<*>>, summary: String) {
 		val failures = results.mapNotNull { it.exceptionOrNull() }

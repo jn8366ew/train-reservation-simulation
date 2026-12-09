@@ -7,19 +7,21 @@ import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
 
 sealed interface HoldCreation {
-	data class Created(val hold: Hold) : HoldCreation
+	// seats는 응답에 쓰는 좌석 번호다. Hold 엔티티는 좌석 연결을 매핑하지 않는다.
+	data class Created(val hold: Hold, val seats: List<SeatNumber>) : HoldCreation
 
-	// 명세 5절: 재전송에는 기존 기록의 현재 상태를 돌려준다.
-	data class Existing(val hold: Hold) : HoldCreation
+	// 명세 5절: 재전송에는 기존 기록의 현재 상태를 돌려준다. 좌석은 기존 선점의 것이다.
+	data class Existing(val hold: Hold, val seats: List<SeatNumber>) : HoldCreation
 
 	data class Rejected(val reason: HoldRejection) : HoldCreation
 }
 
 sealed interface HoldCancellation {
-	data class Cancelled(val hold: Hold) : HoldCancellation
+	// seats는 취소한 선점의 원래 좌석이다. 반환 뒤에도 연결이 남아 읽을 수 있다(명세 I1 (다)).
+	data class Cancelled(val hold: Hold, val seats: List<SeatNumber>) : HoldCancellation
 
 	// 명세 5절: 이미 취소된 선점을 다시 취소하면 아무것도 바뀌지 않는다.
-	data class Unchanged(val hold: Hold) : HoldCancellation
+	data class Unchanged(val hold: Hold, val seats: List<SeatNumber>) : HoldCancellation
 
 	data class Rejected(val reason: CancelRejection) : HoldCancellation
 }
@@ -28,7 +30,7 @@ enum class CancelRejection { HOLD_NOT_FOUND, NOT_OWNER, NOT_CANCELLABLE }
 
 enum class HoldRejection {
 	INVALID_SEATS,
-	NOT_ENOUGH_SEATS,
+	SEAT_TAKEN,
 	USER_LIMIT_EXCEEDED,
 	REQUEST_KEY_CONFLICT,
 	TRAIN_NOT_FOUND,
@@ -41,6 +43,7 @@ class HoldService(
 	private val holds: HoldRepository,
 	private val clock: Clock,
 	private val writer: TransitionWriter,
+	private val seatNumbers: HoldSeatNumbers,
 ) {
 
 	// 트랜잭션을 걸지 않는다. 이유는 둘이다.
@@ -48,13 +51,16 @@ class HoldService(
 	//    다시 조회는 그 트랜잭션이 끝난 뒤 새 트랜잭션에서 해야 한다.
 	// 2. 검사에서 거절할 때 생성 구현의 트랜잭션은 롤백만 표시하고 정상 반환한다. 바깥에 트랜잭션이 또 있으면
 	//    바깥이 커밋할 때 UnexpectedRollbackException이 난다.
-	fun create(userId: String, trainId: Long, seats: Int, requestKey: String): HoldCreation =
-		try {
-			creator.create(userId, trainId, seats, requestKey)
+	fun create(userId: String, trainId: Long, seats: List<String?>, requestKey: String): HoldCreation {
+		// 명세 8절 판정 1: 형식 검증은 읽기 단계보다 먼저 한다. 고유 제약 위반 뒤의 비교도 검증된 좌석 집합을 써야 해서 여기서 한다.
+		val numbers = parseSeatNumbers(seats) ?: return HoldCreation.Rejected(HoldRejection.INVALID_SEATS)
+		return try {
+			creator.create(userId, trainId, numbers, requestKey)
 		} catch (e: DataIntegrityViolationException) {
 			if (!isRequestKeyViolation(e)) throw e
-			transactions.findExisting(userId, trainId, seats, requestKey)
+			transactions.findExisting(userId, trainId, numbers, requestKey)
 		}
+	}
 
 	@Transactional
 	fun cancel(userId: String, holdId: Long): HoldCancellation {
@@ -66,9 +72,9 @@ class HoldService(
 		return when (val decision = decideNow(hold, HoldEvent.Cancel)) {
 			is TransitionDecision.Transition -> {
 				writer.apply(hold, null, decision)
-				HoldCancellation.Cancelled(hold)
+				HoldCancellation.Cancelled(hold, seatNumbers.of(holdId))
 			}
-			TransitionDecision.NoChange -> HoldCancellation.Unchanged(hold)
+			TransitionDecision.NoChange -> HoldCancellation.Unchanged(hold, seatNumbers.of(holdId))
 			is TransitionDecision.Rejected -> HoldCancellation.Rejected(CancelRejection.NOT_CANCELLABLE)
 		}
 	}

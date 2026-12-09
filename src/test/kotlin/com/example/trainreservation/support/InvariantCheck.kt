@@ -9,7 +9,7 @@ import kotlin.test.fail
 
 // 작업 규칙 6절: 불변 조건은 공용 검사 하나로 만들어 통합 테스트와 동시성 테스트 끝에 실행한다.
 // DB에 남은 값만으로 확인할 수 있는 것만 담는다. I3, I5, I7은 변경 이력이 필요해 여기서 다루지 않는다.
-// I7은 반환이 중복되면 I1이 깨지므로 I1이 대신 잡는다.
+// I7은 구조로 지킨다. 다시 한 반환이 다른 선점의 좌석을 풀지 않는다는 것은 12절 반환 뒤 이력 테스트가 본다. 그 테스트 끝의 I1이 결과를 함께 확인한다.
 // I8은 모의 PG 테이블을 직접 읽는다. 애플리케이션 코드가 아니라 테스트 확인 수단이라 허용된다(명세 11절).
 @TestComponent
 class InvariantCheck(
@@ -24,7 +24,11 @@ class InvariantCheck(
 		// 반대로 HTTP 테스트가 인자를 빼먹으면 빈 테이블을 읽고 통과하므로 막는다.
 		check(!checkI8 || gateway is FakePaymentGateway) { "HTTP 구현에서는 I8을 확인할 수 없다. checkI8 = false로 부른다." }
 		val violations = buildList {
-			addAll(query("I1", I1))
+			addAll(query("I1 (가)", I1_SEAT_ROWS))
+			addAll(query("I1 (나)", I1_ONE_ACTIVE_PER_SEAT))
+			addAll(query("I1 (다)", I1_LINK_COUNT))
+			addAll(query("I1 (라)", I1_ACTIVE_BY_STATUS))
+			addAll(query("I1 (마)", I1_SAME_TRAIN))
 			addAll(query("I2", I2, properties.userSeatLimit))
 			addAll(query("I4", I4))
 			addAll(query("I6", I6))
@@ -38,16 +42,37 @@ class InvariantCheck(
 		jdbc.queryForList(sql, String::class.java, *args).map { "$name: $it" }
 
 	private companion object {
-		const val I1 = """
+		// 명세 6절 I1. 다섯 조건을 따로 질의해 어느 것이 깨졌는지 위반 메시지에 남긴다.
+		// (가) 공용 검사는 DB의 열차 전부를 보므로, 테스트가 만드는 열차는 모두 총 좌석 수만큼 좌석 행을 가져야 한다.
+		const val I1_SEAT_ROWS = """
 			select 'train ' || t.id from train t
-			left join (
-			    select train_id,
-			           sum(case when status in ('ACTIVE', 'PAYING') then seats else 0 end) as held,
-			           sum(case when status = 'CONFIRMED' then seats else 0 end) as confirmed
-			    from hold group by train_id
-			) h on h.train_id = t.id
-			where t.available_seats < 0
-			   or t.available_seats + coalesce(h.held, 0) + coalesce(h.confirmed, 0) <> t.total_seats
+			where (select count(*) from seat s where s.train_id = t.id) <> t.total_seats
+		"""
+
+		// (나) DB의 부분 고유 인덱스도 강제한다.
+		const val I1_ONE_ACTIVE_PER_SEAT = """
+			select 'seat ' || seat_id from hold_seat
+			where active
+			group by seat_id having count(*) > 1
+		"""
+
+		// (다) 상태와 무관하다. 반환 뒤에도 연결을 지우지 않는다.
+		const val I1_LINK_COUNT = """
+			select 'hold ' || h.id from hold h
+			where (select count(*) from hold_seat hs where hs.hold_id = h.id) <> h.seats
+		"""
+
+		const val I1_ACTIVE_BY_STATUS = """
+			select 'hold ' || h.id || ', seat ' || hs.seat_id from hold_seat hs
+			join hold h on h.id = hs.hold_id
+			where hs.active <> (h.status in ('ACTIVE', 'PAYING', 'CONFIRMED'))
+		"""
+
+		const val I1_SAME_TRAIN = """
+			select 'hold ' || h.id || ', seat ' || s.id from hold_seat hs
+			join hold h on h.id = hs.hold_id
+			join seat s on s.id = hs.seat_id
+			where s.train_id <> h.train_id
 		"""
 
 		const val I2 = """

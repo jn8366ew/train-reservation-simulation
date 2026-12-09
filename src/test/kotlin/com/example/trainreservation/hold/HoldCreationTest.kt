@@ -1,20 +1,31 @@
 package com.example.trainreservation.hold
 
+import com.example.trainreservation.TestcontainersConfiguration
+import com.example.trainreservation.support.ALL_SEAT_NUMBERS
 import com.example.trainreservation.support.InvariantCheck
 import com.example.trainreservation.support.TestClock
+import com.example.trainreservation.support.TestClockConfiguration
+import com.example.trainreservation.support.saveTrainWithSeats
 import com.example.trainreservation.train.Train
 import com.example.trainreservation.train.TrainRepository
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.MethodSource
 import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.context.annotation.Import
+import org.springframework.jdbc.core.JdbcTemplate
 import java.time.Instant
 import java.util.UUID
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 
 // 테스트 메서드의 트랜잭션 롤백에 의존하지 않는다(작업 규칙 6절). 테스트마다 전용 열차와 사용자를 만든다.
-// 생성 방식이 조건부 UPDATE 하나만 남았지만 하위 클래스 구조는 그대로 둔다. 구조는 13-4a에서 좌석 방식으로 옮길 때 정한다(13-2).
-abstract class HoldCreationTest {
+// 1인 한도는 4석(명세 13절)이고, "한 자리만 더 잡을 수 있는 사용자"는 같은 열차에 3석을 가진 사용자다.
+@Import(TestcontainersConfiguration::class, TestClockConfiguration::class, InvariantCheck::class)
+@SpringBootTest(properties = ["logging.level.org.hibernate.SQL=debug"])
+class HoldCreationTest {
 
 	@Autowired
 	lateinit var service: HoldService
@@ -24,6 +35,12 @@ abstract class HoldCreationTest {
 
 	@Autowired
 	lateinit var holds: HoldRepository
+
+	@Autowired
+	lateinit var seatStock: SeatStock
+
+	@Autowired
+	lateinit var jdbc: JdbcTemplate
 
 	@Autowired
 	lateinit var clock: TestClock
@@ -37,111 +54,149 @@ abstract class HoldCreationTest {
 	fun checkInvariants() = invariants.assertAll()
 
 	@Test
-	fun `H1 선점 생성 - 재고를 차감하고 만료 시각을 정한다`() {
-		val train = newTrain(totalSeats = 10)
+	fun `H1 선점 생성 - 요청한 좌석의 연결을 활성으로 만들고 금액과 만료 시각을 정한다`() {
+		val train = newTrain(TEN_SEATS)
 		clock.now = Instant.parse("2026-12-01T10:00:00Z")
 
-		val result = service.create(user, train.id!!, seats = 2, requestKey = "k1")
+		val result = assertIs<HoldCreation.Created>(service.create(user, train.id!!, listOf("A1", "A2"), "k1"))
 
-		val hold = assertIs<HoldCreation.Created>(result).hold
+		val hold = result.hold
+		assertEquals(listOf("A1", "A2"), result.seats.map { it.toString() })
 		assertEquals(HoldStatus.ACTIVE, hold.status)
+		assertEquals(2, hold.seats)
+		// 단가 50,000원 × 2석. 등급별 계산은 13-6이다.
+		assertEquals(100_000, hold.amount)
 		assertEquals(Instant.parse("2026-12-01T10:05:00Z"), hold.expiresAt)
+		assertEquals(listOf(true, true), links(train, "A1", "A2").map { it.active })
 		assertEquals(8, availableSeats(train))
 	}
 
-	@Test
-	fun `H1 조건 불충족 - 수량이 양의 정수가 아니면 거절한다`() {
-		val train = newTrain(totalSeats = 10)
+	@ParameterizedTest(name = "16절 좌석 목록, 8절 판정 1 형식 - {0}")
+	@MethodSource("invalidSeatLists")
+	fun `16절 좌석 목록, 8절 판정 1 형식 - 형식에 맞지 않는 좌석 목록은 INVALID_SEATS로 거절하고 아무것도 남기지 않는다`(case: InvalidSeats) {
+		val train = newTrain(TEN_SEATS)
 
-		val result = service.create(user, train.id!!, seats = 0, requestKey = "k1")
+		val result = service.create(user, train.id!!, case.seats, "k1")
 
 		assertEquals(HoldCreation.Rejected(HoldRejection.INVALID_SEATS), result)
-		assertEquals(10, availableSeats(train))
 		assertEquals(0, holdsOf(user).size)
+		assertEquals(10, availableSeats(train))
 	}
 
 	@Test
-	fun `12절 거절 사유, 8절 읽기 단계 2 - 없는 열차로 선점을 요청하면 TRAIN_NOT_FOUND로 거절하고 선점을 만들지 않는다`() {
-		// 조건부 UPDATE 방식의 쓰기 트랜잭션은 열차 없음을 판정하지 않는다. 읽기 단계의 판정이 틀리면 외래 키 오류가 그대로 던져진다.
+	fun `12절 거절 사유, 8절 판정 3 - 없는 열차로 선점을 요청하면 TRAIN_NOT_FOUND로 거절하고 선점을 만들지 않는다`() {
+		// 쓰기 트랜잭션은 열차 없음을 판정하지 않는다. 읽기 단계의 판정이 틀리면 외래 키 오류가 그대로 던져진다.
 		val missingTrainId = Long.MAX_VALUE
 
-		val result = service.create(user, missingTrainId, seats = 1, requestKey = "k1")
+		val result = service.create(user, missingTrainId, listOf("A1"), "k1")
 
 		assertEquals(HoldCreation.Rejected(HoldRejection.TRAIN_NOT_FOUND), result)
 		assertEquals(0, holdsOf(user).size)
 	}
 
 	@Test
-	fun `H1 조건 불충족, 12절 부분 판매 없음 - 판매 가능 수량이 부족하면 거절한다`() {
-		val train = newTrain(totalSeats = 2)
+	fun `12절 거절 사유 4 좌석 존재 - 한 자리만 더 잡을 수 있는 사용자가 그 열차에 없는 좌석을 포함해 요청하면 INVALID_SEATS다`() {
+		val train = newTrain(listOf("A1", "A2", "A3", "F1"))
+		assertIs<HoldCreation.Created>(service.create(user, train.id!!, listOf("A1", "A2", "A3"), "k1"))
 
-		val result = service.create(user, train.id!!, seats = 3, requestKey = "k1")
+		// 2석은 한도를 넘지만, 좌석 존재(4번)를 한도(5번)보다 먼저 본다.
+		val result = service.create(user, train.id!!, listOf("F1", "F2"), "k2")
 
-		assertEquals(HoldCreation.Rejected(HoldRejection.NOT_ENOUGH_SEATS), result)
-		assertEquals(2, availableSeats(train))
-		assertEquals(0, holdsOf(user).size)
+		assertEquals(HoldCreation.Rejected(HoldRejection.INVALID_SEATS), result)
+		assertEquals(1, holdsOf(user).size)
+		assertEquals(emptyList(), links(train, "F1"))
 	}
 
 	@Test
-	fun `H1 조건 불충족, I2 - 사용자 한도를 넘으면 거절한다`() {
-		val train = newTrain(totalSeats = 10)
-		assertIs<HoldCreation.Created>(service.create(user, train.id!!, seats = 3, requestKey = "k1"))
+	fun `12절 거절 사유 5 1인 한도 - 한 자리만 더 잡을 수 있는 사용자가 남이 선점한 좌석을 포함해 두 좌석을 요청하면 USER_LIMIT_EXCEEDED다`() {
+		val train = newTrain(TEN_SEATS)
+		assertIs<HoldCreation.Created>(service.create(user, train.id!!, listOf("A1", "A2", "A3"), "k1"))
+		assertIs<HoldCreation.Created>(service.create(otherUser(), train.id!!, listOf("A5"), "k1"))
 
-		val result = service.create(user, train.id!!, seats = 2, requestKey = "k2")
+		val result = service.create(user, train.id!!, listOf("A4", "A5"), "k2")
 
 		assertEquals(HoldCreation.Rejected(HoldRejection.USER_LIMIT_EXCEEDED), result)
-		assertEquals(3, holdsOf(user).sumOf { it.seats })
+		assertEquals(1, holdsOf(user).size)
+		assertEquals(emptyList(), links(train, "A4"))
+	}
+
+	@Test
+	fun `12절 거절 사유 5 1인 한도 - 한 자리만 더 잡을 수 있는 사용자가 빈 좌석 둘을 요청하면 USER_LIMIT_EXCEEDED다`() {
+		val train = newTrain(TEN_SEATS)
+		assertIs<HoldCreation.Created>(service.create(user, train.id!!, listOf("A1", "A2", "A3"), "k1"))
+
+		val result = service.create(user, train.id!!, listOf("A4", "A6"), "k2")
+
+		assertEquals(HoldCreation.Rejected(HoldRejection.USER_LIMIT_EXCEEDED), result)
+		assertEquals(1, holdsOf(user).size)
 		assertEquals(7, availableSeats(train))
 	}
 
 	@Test
-	fun `12절 같은 요청 키로 선점 요청을 다시 보낸다 - 선점은 한 건이고 재고는 한 번만 차감된다`() {
-		val train = newTrain(totalSeats = 10)
-		val first = assertIs<HoldCreation.Created>(service.create(user, train.id!!, seats = 2, requestKey = "k1")).hold
+	fun `12절 거절 사유 6 점유 - 한 자리만 더 잡을 수 있는 사용자가 남이 선점한 좌석 하나를 요청하면 SEAT_TAKEN이다`() {
+		val train = newTrain(TEN_SEATS)
+		assertIs<HoldCreation.Created>(service.create(user, train.id!!, listOf("A1", "A2", "A3"), "k1"))
+		assertIs<HoldCreation.Created>(service.create(otherUser(), train.id!!, listOf("A4"), "k1"))
 
-		val second = service.create(user, train.id!!, seats = 2, requestKey = "k1")
+		val result = service.create(user, train.id!!, listOf("A4"), "k2")
+
+		assertEquals(HoldCreation.Rejected(HoldRejection.SEAT_TAKEN), result)
+		assertEquals(1, holdsOf(user).size)
+	}
+
+	@Test
+	fun `H1 조건 불충족, 8절 전부 아니면 전무, 12절 부분 점유 없음 - 요청 좌석 일부가 점유돼 있으면 SEAT_TAKEN이고 선점도 연결도 남기지 않는다`() {
+		val train = newTrain(TEN_SEATS)
+		val owner = otherUser()
+		val ownerHold = assertIs<HoldCreation.Created>(service.create(owner, train.id!!, listOf("A5"), "k1")).hold
+
+		// A4의 연결은 들어가고 A5는 건너뛰어 행 수가 1 ≠ 2가 된다. 선점 저장과 A4의 연결이 함께 롤백되어야 한다.
+		val result = service.create(user, train.id!!, listOf("A4", "A5"), "k1")
+
+		assertEquals(HoldCreation.Rejected(HoldRejection.SEAT_TAKEN), result)
+		assertEquals(0, holdsOf(user).size)
+		// 잔여 수가 우연히 맞아도 부분 점유를 잡도록 연결 행을 직접 읽는다.
+		assertEquals(emptyList(), links(train, "A4"))
+		assertEquals(listOf(Link("A5", ownerHold.id!!, active = true)), links(train, "A5"))
+		assertIs<HoldCreation.Created>(service.create(otherUser(), train.id!!, listOf("A4"), "k1"))
+	}
+
+	@Test
+	fun `12절 요청 식별 - 같은 요청 키로 좌석의 순서만 다른 요청을 다시 보내면 같은 선점을 돌려준다`() {
+		val train = newTrain(TEN_SEATS)
+		val first = assertIs<HoldCreation.Created>(service.create(user, train.id!!, listOf("A1", "A2"), "k1")).hold
+
+		val second = service.create(user, train.id!!, listOf("A2", "A1"), "k1")
 
 		assertEquals(first.id, assertIs<HoldCreation.Existing>(second).hold.id)
 		assertEquals(1, holdsOf(user).size)
+		assertEquals(2, links(train, "A1", "A2").size)
 		assertEquals(8, availableSeats(train))
 	}
 
 	@Test
-	fun `12절 같은 요청 키에 내용이 다른 요청이 온다 - 거절한다`() {
-		val train = newTrain(totalSeats = 10)
-		assertIs<HoldCreation.Created>(service.create(user, train.id!!, seats = 2, requestKey = "k1"))
+	fun `12절 요청 식별 - 같은 요청 키에 좌석 집합이 다른 요청이 오면 REQUEST_KEY_CONFLICT로 거절한다`() {
+		val train = newTrain(TEN_SEATS)
+		assertIs<HoldCreation.Created>(service.create(user, train.id!!, listOf("A1", "A2"), "k1"))
 
-		val result = service.create(user, train.id!!, seats = 3, requestKey = "k1")
+		val result = service.create(user, train.id!!, listOf("A1", "A3"), "k1")
 
 		assertEquals(HoldCreation.Rejected(HoldRejection.REQUEST_KEY_CONFLICT), result)
-		assertEquals(listOf(2), holdsOf(user).map { it.seats })
-		assertEquals(8, availableSeats(train))
+		assertEquals(1, holdsOf(user).size)
+		assertEquals(emptyList(), links(train, "A3"))
 	}
 
+	// 요청 키 판정이 점유 판정보다 앞이라 SEAT_TAKEN이 아니라 요청 키 충돌이다(명세 8절).
+	// 좌석 방식은 저장이 한도·점유 검사보다 앞이다. 그래서 읽기 단계의 기존 선점 조회를 열차로 좁히는 변형이 있어도
+	// 저장에서 고유 제약 위반이 나고 HoldService가 findExisting으로 같은 판정을 낸다. 이 테스트는 그 변형을 잡지 못한다.
 	@Test
-	fun `12절 거절 사유 - 한도 초과와 재고 부족이 함께면 USER_LIMIT_EXCEEDED로 거절한다`() {
-		val train = newTrain(totalSeats = 4)
-		assertIs<HoldCreation.Created>(service.create(user, train.id!!, seats = 4, requestKey = "k1"))
+	fun `12절 요청 식별, 거절 사유 - 좌석이 점유된 다른 열차에 같은 요청 키로 요청하면 요청 키 충돌로 거절한다`() {
+		val trainA = newTrain(TEN_SEATS)
+		val trainB = newTrain(listOf("A1"))
+		assertIs<HoldCreation.Created>(service.create(user, trainA.id!!, listOf("A1"), "k1"))
+		assertIs<HoldCreation.Created>(service.create(otherUser(), trainB.id!!, listOf("A1"), "k1"))
 
-		// 보유 4석 + 요청 1석은 한도(4석)를 넘고, 잔여 0석은 요청 1석보다 적다.
-		val result = service.create(user, train.id!!, seats = 1, requestKey = "k2")
-
-		assertEquals(HoldCreation.Rejected(HoldRejection.USER_LIMIT_EXCEEDED), result)
-		assertEquals(listOf(4), holdsOf(user).map { it.seats })
-		assertEquals(0, availableSeats(train))
-	}
-
-	// `v1-quantity`의 비관적 락 방식에서는 이 테스트로 "기존 선점 조회를 열차로 좁히는" 변형을 잡지 못했다. 저장이 검사보다 앞이라
-	// 좁힌 조회를 지나도 저장에서 고유 제약 위반이 나고, HoldService가 findExisting으로 같은 판정을 냈다.
-	// 조건부 UPDATE 방식은 재고 판정이 저장보다 앞서므로 그 변형을 잡는다.
-	@Test
-	fun `12절 열차 또는 수량이 다른 요청, 거절 사유 - 매진된 다른 열차에 같은 요청 키로 요청하면 요청 키 충돌로 거절한다`() {
-		val trainA = newTrain(totalSeats = 10)
-		val trainB = newTrain(totalSeats = 1)
-		assertIs<HoldCreation.Created>(service.create(user, trainA.id!!, seats = 1, requestKey = "k1"))
-		assertIs<HoldCreation.Created>(service.create("user-" + UUID.randomUUID(), trainB.id!!, seats = 1, requestKey = "k1"))
-
-		val result = service.create(user, trainB.id!!, seats = 1, requestKey = "k1")
+		val result = service.create(user, trainB.id!!, listOf("A1"), "k1")
 
 		assertEquals(HoldCreation.Rejected(HoldRejection.REQUEST_KEY_CONFLICT), result)
 		assertEquals(listOf(trainA.id), holdsOf(user).map { it.trainId })
@@ -149,11 +204,45 @@ abstract class HoldCreationTest {
 		assertEquals(0, availableSeats(trainB))
 	}
 
-	// `v1-quantity`에서 다른 생성 방식의 하위 클래스가 재정의하던 자리다(ADR 0010 T14). 구조는 13-4a에서 정한다.
-	protected open fun newTrain(totalSeats: Int): Train =
-		trains.save(Train(totalSeats = totalSeats, availableSeats = totalSeats, unitPrice = 50_000))
+	private fun newTrain(seatNumbers: List<String>): Train = saveTrainWithSeats(trains, jdbc, seatNumbers, 50_000)
 
-	protected open fun availableSeats(train: Train): Int = trains.findById(train.id!!).orElseThrow().availableSeats
+	private fun otherUser(): String = "user-" + UUID.randomUUID()
+
+	private fun availableSeats(train: Train): Int = seatStock.available(train.id!!)!!
 
 	private fun holdsOf(userId: String): List<Hold> = holds.findAll().filter { it.userId == userId }
+
+	data class Link(val seat: String, val holdId: Long, val active: Boolean)
+
+	// 그 열차의 해당 좌석에 걸린 연결 행 전부(활성·비활성). 좌석 번호, 선점 id 순이다.
+	private fun links(train: Train, vararg seats: String): List<Link> =
+		jdbc.query(
+			"""
+			select s.car || s.no as seat, hs.hold_id, hs.active from hold_seat hs join seat s on s.id = hs.seat_id
+			where s.train_id = ? and s.car || s.no in (${seats.joinToString { "?" }})
+			order by s.car, s.no, hs.hold_id
+			""".trimIndent(),
+			{ row, _ -> Link(row.getString("seat"), row.getLong("hold_id"), row.getBoolean("active")) },
+			train.id!!, *seats,
+		)
+
+	data class InvalidSeats(val name: String, val seats: List<String?>) {
+		override fun toString() = name
+	}
+
+	companion object {
+		// A1~A10
+		private val TEN_SEATS = ALL_SEAT_NUMBERS.take(10)
+
+		// 마지막 둘은 12절 거절 사유 표의 1행과, 문자열이 아닌 원소의 대표값(null, 로드맵)이다.
+		@JvmStatic
+		fun invalidSeatLists() = listOf(
+			InvalidSeats("빈 목록", emptyList()),
+			InvalidSeats("같은 좌석의 중복 [A1, A1]", listOf("A1", "A1")),
+			InvalidSeats("소문자 호차 [a1]", listOf("a1")),
+			InvalidSeats("앞자리 0 [A01]", listOf("A01")),
+			InvalidSeats("번호 범위 밖 [A1, A99]", listOf("A1", "A99")),
+			InvalidSeats("문자열이 아닌 원소 [null]", listOf(null)),
+		)
+	}
 }

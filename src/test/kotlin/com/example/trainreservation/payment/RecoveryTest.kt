@@ -78,7 +78,7 @@ class RecoveryTest {
 	@BeforeEach
 	fun clearTables() {
 		// restart identity를 쓰지 않는다. 시도 ID가 다시 1부터 시작하면 모의 PG의 이전 행과 합산된다(실험 3 문서 4절).
-		jdbc.execute("truncate table reservation, payment_attempt, hold, train, mock_pg.payment")
+		jdbc.execute("truncate table reservation, payment_attempt, hold_seat, seat, hold, train, mock_pg.payment")
 		fake.nextOutcome = FakeOutcome.APPROVE
 	}
 

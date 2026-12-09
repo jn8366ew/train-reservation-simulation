@@ -544,9 +544,12 @@
   - 기록(2026-12-09): 13-0의 문서(`394e86f`)를 보고했고 소유자가 13-0을 닫았다. 그 판정(실험 문서 나눔, 명세 12절의 다른 순서·고리 모양·조회 상황, 13-4b 완료 기준, 작업 규칙의 수량 규칙 삭제 시점과 도구 표시 금지)을 다음 커밋에 반영했다(계획 15절). 읽기 단계의 조기 거절을 빼는 판정은 전제가 코드와 달라 반영하지 않고 보고했다.
   - 기록(2026-12-09): 그 보고에 대한 후속 판정으로 조기 거절을 뺐다. 명세 8절(읽기 단계는 한도와 점유를 판정하지 않음, 저장의 요청 키 충돌 처리)과 작업 규칙 5절을 고쳤다(계획 15절 "13-0 후속 판정").
   - 기록(2026-12-09): 기준 문서를 7판으로 고쳤다(`cb21548`, 결정 12를 다시 정함). 사실 확인 열두 항목을 읽기 전용으로 보고했고(테스트는 실행하지 않음) 전제와 다른 것은 없었다. 보고 뒤의 판정을 기준 문서에 더했다(`4d0328d`, 계획 15절). ADR 0013 초안(`0013-draft.md`)은 최종본을 쓴 뒤 지웠다. 코드, 테스트, 마이그레이션, `perf/`는 바꾸지 않았다.
-- [ ] 13-1 스키마 추가와 픽스처: `V3__seat.sql`(`seat`, `hold_seat`, 부분 고유 인덱스), `Seat` 엔티티, 열차와 좌석을 함께 만드는 테스트 도우미(좌석 번호 목록을 받는다), `LocalSeedData`, "시드 좌석 구성" 사례
+- [x] 13-1 스키마 추가와 픽스처: `V3__seat.sql`(`seat`, `hold_seat`, 부분 고유 인덱스), `Seat` 엔티티, 열차와 좌석을 함께 만드는 테스트 도우미(좌석 번호 목록을 받는다), `LocalSeedData`, "시드 좌석 구성" 사례
   - 완료 기준: 기존 테스트가 모두 통과한다(추가만 했으므로). 시드 좌석 구성 사례가 통과한다(좌석 행 수 1,000, 특등 250석, 일반 750석)
-  - 상태: 시작 전
+  - 상태: 완료(2026-12-09). 작업 지시는 [13-1 작업 지시](adr/13-1-work-instruction.md)다.
+  - 기록: `SeatRepository`는 만들지 않았다. 도우미 `saveTrainWithSeats`는 열차를 `TrainRepository`로, 좌석을 `JdbcTemplate`의 일괄 실행으로 넣는다. V3의 외래 키 때문에 기존 테스트의 `truncate` 세 곳(`ConcurrentPaymentTest`, `RecoveryTest`, `RedisHoldCreationTest`의 상수)에 `hold_seat, seat`를 더했다(승인된 예외).
+  - 기록: `SeatLayoutTest`는 V3 없이 `Schema validation: missing table [seat]`로 실패했고, V3를 넣은 뒤 통과했다. `ddl-auto: validate`는 `Seat` 매핑과 `car varchar(1)`의 조합에서 통과했다. `./gradlew build`는 34개 클래스, 718개 테스트, 실패 0이었다.
+  - 기록: `LocalSeedData`는 두 열차와 좌석 2,000행을 `TransactionTemplate` 하나로 커밋한다. `:bootTestRun`에서 두 열차가 각각 특등 250, 일반 750(총 1,000)으로 들어갔다. 단가는 59,800 / 52,900 그대로이고, 시드 단가(특등 50,000, 일반 30,000)는 13-6이다. collation 확인 결과는 계획 4절에 적었다. 8080을 다른 프로세스가 쓰고 있어 `--args='--server.port=0'`으로 띄웠다.
 - [ ] 13-2 옛 방식 제거: `PessimisticLockHoldCreator`, `Redis*.kt` 5개와 그 테스트, 방식별 하위 클래스 테스트, 방식 전환 설정, `application.yaml`, `build.gradle.kts`, 503 관련 코드(사유 `SEAT_STORE_UNAVAILABLE`, `web/Controllers.kt`의 예외 처리, `web/ResponseMapping.kt`의 두 곳, `web/ResponseMappingTest`의 503 사례). 작업 규칙 10절의 Redis·비관적 락 줄과 9절의 Redis 문장 둘을 함께 지운다
   - 완료 기준: 조건부 UPDATE 방식만 남은 상태로 기존 테스트가 모두 통과한다. `SEAT_STORE_UNAVAILABLE`과 503을 만드는 코드가 없다
   - 상태: 시작 전

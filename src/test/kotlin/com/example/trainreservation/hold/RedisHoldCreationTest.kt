@@ -55,6 +55,6 @@ class RedisHoldCreationTest : HoldCreationTest() {
 		}
 
 	companion object {
-		const val TRUNCATE = "truncate table reservation, payment_attempt, hold, train"
+		const val TRUNCATE = "truncate table reservation, payment_attempt, hold_seat, seat, hold, train"
 	}
 }

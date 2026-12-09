@@ -1,5 +1,7 @@
 # 0008. 동시성 제어 갈래의 목표, 순서, 측정 틀
 
+이 문서의 구현은 `v1-quantity` tag에 있다. 결과는 수량 재고 조건에서 유효하다.
+
 - 상태: 보완됨(→ [0009](0009-conditional-update-hold-creation.md))
 - 날짜: 2026-12-03
 - 관련 문서: [0005](0005-follow-up-branch-order.md), [0007](0007-mock-pg-fault-injection.md), [명세](../spec/reservation-core.md) 8절, 14절, 16절, [실험 2](../experiments/02-concurrent-holds.md), 실험 5(8단계에서 만든다)

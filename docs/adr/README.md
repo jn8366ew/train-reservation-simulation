@@ -32,7 +32,7 @@ ADR (Architecture Decision Record)은 이 프로젝트에서 되돌리기 비싼
 
 | 번호 | 제목 | 상태 |
 |---|---|---|
-| [0001](0001-project-scope.md) | 프로젝트 범위와 시나리오 | 보완됨(→ 0005) |
+| [0001](0001-project-scope.md) | 프로젝트 범위와 시나리오 | 보완됨(→ 0005, 0013) |
 | [0002](0002-seat-release-and-deadline-policy.md) | 좌석 반환 기준과 기한 정책 | 채택 |
 | [0003](0003-state-model-and-transition-rules.md) | 상태 모델과 전이 규칙 | 채택 |
 | [0004](0004-tech-stack.md) | 기술 스택 | 보완됨(→ 0006) |
@@ -44,8 +44,11 @@ ADR (Architecture Decision Record)은 이 프로젝트에서 되돌리기 비싼
 | [0010](0010-redis-seat-stock.md) | 선점 재고의 Redis 방식(10단계) | 채택 |
 | [0011](0011-process-kill.md) | 프로세스 강제 종료 확인(11단계) | 채택 |
 | [0012](0012-request-processing-model.md) | 요청 처리 모델 비교(12단계) | 채택 |
+| [0013](0013-seat-assignment.md) | 열차의 개별 좌석 선점과 등급별 결제(13단계) | 채택 |
 
-프로젝트를 12단계로 끝냈다(2026-12-06). 각 ADR의 '미정'에 남은 항목의 처분은 [로드맵](../roadmap.md)의 '후속'에 있다.
+프로젝트를 12단계로 끝냈다가(2026-12-06) 13단계(좌석 지정, ADR 0013)로 재개했다(2026-12-07). 수량 버전의 마지막 상태는 `v1-quantity` tag에 있다. 0008·0009·0010의 구현은 그 tag에 있고 결과는 수량 재고 조건에서 유효하다. 0012까지의 '미정'에 남은 항목의 처분은 [로드맵](../roadmap.md)의 '후속'에 있다. 13단계를 닫으면 프로젝트를 종료한다.
+
+`13-seat-assignment-plan.md`(13단계 계획)와 `13-0-work-instruction.md`(13-0 작업 지시)는 ADR이 아니라 13단계의 기준 문서다.
 
 ## 템플릿
 

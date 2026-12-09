@@ -1,5 +1,7 @@
 # 0009. 선점 생성의 조건부 UPDATE 방식(9단계)
 
+이 문서의 구현은 `v1-quantity` tag에 있다. 결과는 수량 재고 조건에서 유효하다.
+
 - 상태: 보완됨(→ 0010)
 - 날짜: 2026-12-03
 - 관련 문서: [0008](0008-concurrency-branch-and-measurement.md), [명세](../spec/reservation-core.md) 5절, 8절, 12절, [실험 5](../experiments/05-hold-creation-throughput.md), [실험 6](../experiments/06-conditional-update-hold-creation.md)

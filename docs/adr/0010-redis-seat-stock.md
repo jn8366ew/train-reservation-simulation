@@ -1,5 +1,7 @@
 # 0010. 선점 재고의 Redis 방식(10단계)
 
+이 문서의 구현은 `v1-quantity` tag에 있다. 결과는 수량 재고 조건에서 유효하다.
+
 - 상태: 채택
 - 날짜: 2026-12-04
 - 관련 문서: [0008](0008-concurrency-branch-and-measurement.md), [0009](0009-conditional-update-hold-creation.md), [명세](../spec/reservation-core.md) 2절, 4절, 6절, 8절, 10절, 12절, 16절, [실험 6](../experiments/06-conditional-update-hold-creation.md)

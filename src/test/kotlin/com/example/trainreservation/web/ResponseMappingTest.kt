@@ -4,8 +4,10 @@ import com.example.trainreservation.hold.CancelRejection
 import com.example.trainreservation.hold.Hold
 import com.example.trainreservation.hold.HoldCancellation
 import com.example.trainreservation.hold.HoldCreation
+import com.example.trainreservation.hold.HoldLookup
 import com.example.trainreservation.hold.HoldRejection
 import com.example.trainreservation.hold.HoldStatus
+import com.example.trainreservation.hold.LookupRejection
 import com.example.trainreservation.hold.PaymentAttemptStatus
 import com.example.trainreservation.hold.SeatNumber
 import com.example.trainreservation.payment.PaymentOutcome
@@ -78,6 +80,10 @@ class ResponseMappingTest {
 			Case("취소 선점 없음", cancellationResponse(HoldCancellation.Rejected(CancelRejection.HOLD_NOT_FOUND)), 404, "HOLD_NOT_FOUND"),
 			Case("취소 소유자 아님", cancellationResponse(HoldCancellation.Rejected(CancelRejection.NOT_OWNER)), 404, "HOLD_NOT_FOUND"),
 			Case("취소 상태상 불가", cancellationResponse(HoldCancellation.Rejected(CancelRejection.NOT_CANCELLABLE)), 409, "NOT_CANCELLABLE"),
+
+			Case("단건 조회", holdLookupResponse(HoldLookup.Found(hold, seats)), 200, null, sortedSeats, 100_000),
+			Case("단건 조회 선점 없음", holdLookupResponse(HoldLookup.Rejected(LookupRejection.HOLD_NOT_FOUND)), 404, "HOLD_NOT_FOUND"),
+			Case("단건 조회 소유자 아님", holdLookupResponse(HoldLookup.Rejected(LookupRejection.NOT_OWNER)), 404, "HOLD_NOT_FOUND"),
 
 			Case("사용자 ID 누락", headerRejectionResponse(HeaderRejection.MISSING_USER_ID), 400, "MISSING_USER_ID"),
 			Case("요청 키 누락", headerRejectionResponse(HeaderRejection.MISSING_REQUEST_KEY), 400, "MISSING_REQUEST_KEY"),

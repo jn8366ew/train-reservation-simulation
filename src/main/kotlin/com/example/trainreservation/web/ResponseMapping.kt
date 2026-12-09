@@ -4,10 +4,14 @@ import com.example.trainreservation.hold.CancelRejection
 import com.example.trainreservation.hold.Hold
 import com.example.trainreservation.hold.HoldCancellation
 import com.example.trainreservation.hold.HoldCreation
+import com.example.trainreservation.hold.HoldLookup
 import com.example.trainreservation.hold.HoldRejection
 import com.example.trainreservation.hold.HoldStatus
+import com.example.trainreservation.hold.LookupRejection
 import com.example.trainreservation.hold.PaymentAttemptStatus
 import com.example.trainreservation.hold.SeatNumber
+import com.example.trainreservation.hold.SeatView
+import com.example.trainreservation.train.SeatGrade
 import com.example.trainreservation.payment.PaymentOutcome
 import com.example.trainreservation.payment.PaymentRejection
 import org.springframework.http.HttpStatus
@@ -29,6 +33,13 @@ data class HoldBody(
 	val status: HoldStatus,
 	val expiresAt: Instant,
 )
+
+// 명세 16절 좌석 조회: 좌석마다 번호, 등급, 가격, 상태만 준다. 점유자와 결제 진행 상태는 주지 않는다.
+enum class SeatAvailability { AVAILABLE, UNAVAILABLE }
+
+data class SeatBody(val seat: String, val grade: SeatGrade, val price: Long, val status: SeatAvailability)
+
+data class SeatsBody(val trainId: Long, val seats: List<SeatBody>)
 
 // 명세 16절: 결제 시작의 응답은 결제 시도의 현재 상태를 담는다.
 data class PaymentBody(val status: PaymentAttemptStatus)
@@ -63,6 +74,24 @@ fun cancellationResponse(result: HoldCancellation): ResponseEntity<Any> = when (
 		CancelRejection.HOLD_NOT_FOUND, CancelRejection.NOT_OWNER -> reject(HttpStatus.NOT_FOUND, HOLD_NOT_FOUND)
 		CancelRejection.NOT_CANCELLABLE -> reject(HttpStatus.CONFLICT, result.reason.name)
 	}
+}
+
+// 명세 16절: 단건 조회는 선점 생성의 성공 응답과 같은 항목이다. 소유자 아님도 대상 없음과 같은 404, 같은 사유 코드다.
+fun holdLookupResponse(result: HoldLookup): ResponseEntity<Any> = when (result) {
+	is HoldLookup.Found -> reply(HttpStatus.OK, holdBody(result.hold, result.seats))
+	is HoldLookup.Rejected -> when (result.reason) {
+		LookupRejection.HOLD_NOT_FOUND, LookupRejection.NOT_OWNER -> reject(HttpStatus.NOT_FOUND, HOLD_NOT_FOUND)
+	}
+}
+
+// seats가 null이면 열차가 없다.
+fun seatsResponse(trainId: Long, seats: List<SeatView>?): ResponseEntity<Any> {
+	if (seats == null) return trainNotFoundResponse()
+	val body = seats.map { seat ->
+		val status = if (seat.available) SeatAvailability.AVAILABLE else SeatAvailability.UNAVAILABLE
+		SeatBody(seat.number.toString(), seat.grade, seat.price, status)
+	}
+	return reply(HttpStatus.OK, SeatsBody(trainId, body))
 }
 
 fun headerRejectionResponse(rejection: HeaderRejection): ResponseEntity<Any> =

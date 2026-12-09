@@ -28,6 +28,16 @@ sealed interface HoldCancellation {
 
 enum class CancelRejection { HOLD_NOT_FOUND, NOT_OWNER, NOT_CANCELLABLE }
 
+sealed interface HoldLookup {
+	// seats는 그 선점의 원래 좌석이다. 취소·만료 뒤에도 연결이 남아 읽을 수 있다(명세 I1 (다)).
+	data class Found(val hold: Hold, val seats: List<SeatNumber>) : HoldLookup
+
+	data class Rejected(val reason: LookupRejection) : HoldLookup
+}
+
+// 서비스 결과에서는 두 사유를 구분하고, 응답에서만 같은 404로 합친다(명세 16절).
+enum class LookupRejection { HOLD_NOT_FOUND, NOT_OWNER }
+
 enum class HoldRejection {
 	INVALID_SEATS,
 	SEAT_TAKEN,
@@ -77,6 +87,17 @@ class HoldService(
 			TransitionDecision.NoChange -> HoldCancellation.Unchanged(hold, seatNumbers.of(holdId))
 			is TransitionDecision.Rejected -> HoldCancellation.Rejected(CancelRejection.NOT_CANCELLABLE)
 		}
+	}
+
+	// 명세 2절 선점 단건 조회. 상태를 바꾸지 않으므로 선점 행을 잠그지 않는다.
+	// 선점과 좌석 번호를 한 읽기 트랜잭션에서 읽는다. 좌석 연결은 활성 여부만 바뀌고 지워지지 않아 두 문장 사이에 취소가 커밋돼도 좌석은 같다.
+	@Transactional(readOnly = true)
+	fun find(userId: String, holdId: Long): HoldLookup {
+		val hold = holds.findById(holdId).orElse(null)
+			?: return HoldLookup.Rejected(LookupRejection.HOLD_NOT_FOUND)
+		// 명세 4절: 소유자가 아닌 사용자의 단건 조회는 거절한다. 남의 선점의 좌석은 읽지 않는다.
+		if (hold.userId != userId) return HoldLookup.Rejected(LookupRejection.NOT_OWNER)
+		return HoldLookup.Found(hold, seatNumbers.of(holdId))
 	}
 
 	// 만료 작업이 선점마다 부른다. 선점 하나가 한 트랜잭션이다(명세 8절 H3 묶음).

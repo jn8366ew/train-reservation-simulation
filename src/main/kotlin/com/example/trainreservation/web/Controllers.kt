@@ -74,6 +74,10 @@ class TrainController(
 			?.let { ResponseEntity.ok<Any>(TrainBody(id, it)) }
 			?: trainNotFoundResponse()
 
+	// 좌석 조회도 누가 묻든 답이 같아 사용자 ID를 받지 않는다(명세 16절).
+	@GetMapping("/trains/{id}/seats")
+	fun seats(@PathVariable id: Long): ResponseEntity<Any> = seatsResponse(id, seatStock.seats(id))
+
 	@PostMapping("/trains/{id}/holds")
 	fun createHold(
 		@PathVariable id: Long,
@@ -89,6 +93,14 @@ class TrainController(
 // 결제 시작(POST /holds/{id}/payments)은 처리 방식(ADR 0012의 payment.start-model)마다 컨트롤러가 다르다. 아래 두 컨트롤러 가운데 하나만 만든다.
 @RestController
 class HoldController(private val holds: HoldService) {
+
+	@GetMapping("/holds/{id}")
+	fun find(
+		@PathVariable id: Long,
+		@RequestHeader(USER_ID_HEADER, required = false) userId: String?,
+	): ResponseEntity<Any> = withHeaders(userId, null, needsRequestKey = false) { user, _ ->
+		holdLookupResponse(holds.find(user, id))
+	}
 
 	@PostMapping("/holds/{id}/cancel")
 	fun cancel(

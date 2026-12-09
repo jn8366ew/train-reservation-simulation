@@ -577,9 +577,12 @@
   - 기록: L1-커밋에서 후행 INSERT는 선행 트랜잭션의 미커밋 삽입을 기다렸고(`Lock`/`transactionid`), 커밋 뒤 0행으로 `SEAT_TAKEN`이 됐다. L1-롤백에서는 롤백 뒤 1행을 넣어 성공했다(SQL 로그의 `affected 0 rows`/`1 rows`로 확인).
   - 기록: 보호 장치를 뺀 변형(작업 트리에서만, 되돌림). 변형 1(이중 점유)은 C1~C4 모두 20/20, 변형 2(패자의 흔적)는 C2·C4 모두 20/20 실패했다. 변형 3(요청 순서로 한 행씩 삽입)에서 `40P01`이 C3 20회 중 19회, C4 20회 모두(매회 2건) 관측됐다. 정상 구현에서는 교착이 관측되지 않아 확보 방식을 바꿀 조건은 생기지 않았다.
   - 기록: 명세 8절의 세 문장을 관측 범위에 맞춰 고쳤고, 작업 규칙 1절과 이 로드맵의 옛 수량 테스트 안내 문장을 지웠다.
-- [ ] 13-4c 조회: 좌석 조회 `GET /trains/{id}/seats`, 선점 단건 조회 `GET /holds/{id}`
+- [x] 13-4c 조회: 좌석 조회 `GET /trains/{id}/seats`, 선점 단건 조회 `GET /holds/{id}`
   - 완료 기준: 두 조회가 명세 16절의 항목대로 응답한다. 좌석 조회의 가격은 13-6 전까지 열차 단가이고 13-6에서 등급별 단가로 바뀐다. 단건 조회는 주인이 아니면 `404 HOLD_NOT_FOUND`다
-  - 상태: 시작 전
+  - 상태: 완료(2026-12-09). 작업 지시는 [13-4c 작업 지시](adr/13-4c-work-instruction.md)다.
+  - 기록: 단건 조회는 `HoldService.find`(읽기 전용 트랜잭션, 선점을 잠그지 않음, 소유자 확인 뒤 `HoldSeatNumbers.of`)이고 응답은 기존 `HoldBody`·`holdBody`다. 좌석 조회는 `SeatStock.seats`의 한 문장(열차 왼쪽 조인 좌석, 활성 좌석 연결의 `exists`)이고 본문은 `{trainId, seats: [{seat, grade, price, status}]}`, 순서는 호차 → 번호의 숫자 오름차순, 가격은 열차 단가다. `GET /trains/{id}`, `GET /reservations`, `payment/`는 바꾸지 않았다.
+  - 기록: 명세 12절 "조회" 표의 취소 행에 저장된 금액과 `CANCELLED`를 넣고, 만료 행을 더했다. 새 클래스 `SeatAndHoldQueryTest`에 Q1~Q9, `ResponseMappingTest`에 M1~M3를 더했다. 구현 전에 Q1~Q9는 경로가 없어 실패했다(Q3·Q7·Q8은 404는 맞고 본문이 비어 도메인 오류 본문 불일치). M1~M3는 새 타입·함수가 없어 컴파일에 실패했다.
+  - 기록: `./gradlew build`(두 모듈) 성공, 루트 `:test` 22개 클래스·583개, 실패·오류·건너뜀 0. SQL 로그로 단건 조회가 `hold`를 `for update` 없이 읽고 좌석 번호 조회만 더하며(`train` 조회 없음), 소유자가 아닌 요청은 좌석 번호 조회까지 가지 않는 것과 좌석 조회가 한 문장이고 `train`을 잠그지 않으며 `available_seats`를 읽지 않는 것을 확인했다. `:bootTestRun`에서 시드 열차의 좌석 조회가 1,000개(특등 250, 일반 750)를 줬다.
 - [ ] 13-5 `available_seats` 제거: `Train.kt`(`availableSeats`, `decrementIfAvailable`, `findByIdForUpdate`), 컬럼 삭제 마이그레이션, `Train(...)` 호출 77곳
   - 완료 기준: 13-4b가 닫힌 뒤에 시작한다. `available_seats`를 읽거나 쓰는 코드가 없다. 13-4와 커밋을 나눈다
   - 상태: 시작 전

@@ -33,15 +33,17 @@ class ConditionalUpdateHoldCreator(
 			else HoldCreation.Rejected(HoldRejection.NOT_ENOUGH_SEATS)
 		}
 		// 읽기 단계 5: 통과는 저장을 허용하는 것이 아니다. 쓰기 트랜잭션이 보호 아래에서 다시 검사한다.
-		return writes.create(userId, trainId, seats, requestKey)
+		// 금액은 새 선점을 저장하는 경로에서만 계산한다. 단가는 바뀌지 않아 락 없이 읽은 값을 쓴다(명세 2절).
+		return writes.create(userId, trainId, seats, requestKey, amount = snapshot.unitPrice!! * seats)
 	}
 }
 
 // 읽기 단계가 한 문장으로 읽은 값. existing은 그 문장에서 만든 사본이고 영속성 컨텍스트에 붙어 있지 않다.
-// availableSeats가 null이면 열차가 없다.
+// availableSeats와 unitPrice가 null이면 열차가 없다.
 class HoldCreationSnapshot(
 	val existing: Hold?,
 	val availableSeats: Int?,
+	val unitPrice: Long?,
 	val ownedSeats: Long,
 )
 
@@ -68,6 +70,7 @@ class ConditionalUpdateReads(
 		HoldCreationSnapshot(
 			existing = existingHold(row, userId, requestKey),
 			availableSeats = row.getObject("available_seats", Integer::class.java)?.toInt(),
+			unitPrice = row.getObject("unit_price", java.lang.Long::class.java)?.toLong(),
 			ownedSeats = row.getLong("owned_seats"),
 		)
 
@@ -76,9 +79,9 @@ class ConditionalUpdateReads(
 		// 같은 사용자와 요청 키의 기존 선점을 돌려줄 수 있다(판정 순서 1이 2보다 앞). 열차에서 출발하면 행이 나오지 않는다.
 		// 기존 선점은 사용자와 요청 키로만 찾고, 요청받은 열차로 좁히지 않는다.
 		val READ = """
-			select h.id as hold_id, h.train_id as hold_train_id, h.seats as hold_seats, h.status as hold_status,
+			select h.id as hold_id, h.train_id as hold_train_id, h.seats as hold_seats, h.amount as hold_amount, h.status as hold_status,
 			       h.expires_at as hold_expires_at, h.current_attempt_id as hold_current_attempt_id,
-			       t.available_seats,
+			       t.available_seats, t.unit_price,
 			       (select coalesce(sum(o.seats), 0) from hold o
 			         where o.user_id = :userId and o.train_id = :trainId and o.status in (:statuses)) as owned_seats
 			from (select 1) as one
@@ -95,6 +98,7 @@ internal fun existingHold(row: ResultSet, userId: String, requestKey: String): H
 			trainId = row.getLong("hold_train_id"),
 			userId = userId,
 			seats = row.getInt("hold_seats"),
+			amount = row.getLong("hold_amount"),
 			status = HoldStatus.valueOf(row.getString("hold_status")),
 			expiresAt = row.getObject("hold_expires_at", OffsetDateTime::class.java).toInstant(),
 			requestKey = requestKey,
@@ -112,7 +116,7 @@ class ConditionalUpdateWrites(
 
 	// 명세 8절 쓰기 트랜잭션: 권고 락 → 저장 → 합계 → 조건부 차감. 열차 없음은 읽기 단계의 판정에 기댄다.
 	@Transactional
-	fun create(userId: String, trainId: Long, seats: Int, requestKey: String): HoldCreation {
+	fun create(userId: String, trainId: Long, seats: Int, requestKey: String, amount: Long): HoldCreation {
 		// 명세 8절: 같은 사용자·열차의 합계를 보호 아래에서 읽으려고 권고 락을 먼저 얻는다.
 		// 합계와 다른 문장으로 둔다. 한 문장이면 합계의 스냅샷이 락을 얻기 전에 잡힐 수 있다(ADR 0009).
 		// 키가 겹치는 다른 사용자·열차는 서로 기다릴 뿐이고 결과는 바뀌지 않는다.
@@ -124,6 +128,8 @@ class ConditionalUpdateWrites(
 				trainId = trainId,
 				userId = userId,
 				seats = seats,
+				// 명세 8절 쓰기 트랜잭션 2: 금액은 저장할 때 기록한다. 확보 뒤에 다시 써넣지 않는다.
+				amount = amount,
 				status = HoldStatus.ACTIVE,
 				expiresAt = clock.instant().plus(properties.holdDuration),
 				requestKey = requestKey,

@@ -556,9 +556,12 @@
   - 기록: main 파일 여섯(`PessimisticLockHoldCreator`, `Redis*.kt` 다섯)과 테스트 파일 열넷(방식별 하위 클래스 여섯, Redis 전용 테스트 여섯, 지원 코드 둘)을 지웠다. 조건부 UPDATE 빈의 `@ConditionalOnProperty`, `TrainRowSeatStock`의 `@ConditionalOnExpression`, 503 경로, `spring.data.redis` 설정, Redis 스타터 의존성을 지웠다. `SeatStock`·`HoldCreator` 인터페이스와 추상 테스트 클래스는 남겼다(13-4a에서 정함).
   - 기록: `InvariantCheck`의 Redis 분기와 인자를 지우고 I1은 수량 식 그대로다. 조건부 UPDATE 하위 클래스 넷에서 `reservation.hold-creation=conditional-update`를 뺐다. 모의 PG의 장애 주입 503과 결제 테스트, 초과 판매·생성과 취소 경합·락 대기 둘은 13-4a까지 남겼다.
   - 기록: `./gradlew build`(두 모듈) 성공. 루트 `:test`는 22개 클래스, 502개 테스트, 실패·오류·건너뜀 0이었다. 설정을 주지 않아 비관적 락 방식으로 돌던 테스트가 조건부 UPDATE 방식으로 모두 통과했다. 런타임 클래스패스에 Redis 클라이언트가 없고, `:bootTestRun`은 Redis 설정 없이 떠서 시드 로그를 냈다. `perf/`의 방식 인자는 그대로 두었다(main에서는 무시됨).
-- [ ] 13-3 금액을 선점에 저장: `hold.amount` 컬럼, 선점 생성(`단가 × 좌석 수`를 저장), `PaymentTransactions.begin`의 금액 한 줄, `Hold`를 직접 만드는 네 곳(`web/ResponseMappingTest.kt:33`, `hold/CancelLockWaitTest.kt:79`, `hold/ConditionalUpdateLockWaitTest.kt:83`, `ConditionalUpdateHoldCreator.existingHold`의 읽기 문장)
+- [x] 13-3 금액을 선점에 저장: `hold.amount` 컬럼, 선점 생성(`단가 × 좌석 수`를 저장), `PaymentTransactions.begin`의 금액 한 줄, `Hold`를 직접 만드는 네 곳(`web/ResponseMappingTest.kt:33`, `hold/CancelLockWaitTest.kt:79`, `hold/ConditionalUpdateLockWaitTest.kt:83`, `ConditionalUpdateHoldCreator.existingHold`의 읽기 문장)
   - 완료 기준: 동작과 응답이 바뀌지 않는다. 기존 결제·복구 테스트가 기대값을 고치지 않고 통과한다
-  - 상태: 시작 전
+  - 상태: 완료(2026-12-09). 작업 지시는 [13-3 작업 지시](adr/13-3-work-instruction.md)다.
+  - 기록: `V4__hold_amount.sql`은 백필 없는 한 문장(`bigint not null check (amount >= 0)`, 기본값 없음)이다. 기존 `perf` DB는 보존하고 V4는 빈 DB에서 검증했다(ADR 0013 결정 10). `Hold.amount`는 `@Column(updatable = false)`다.
+  - 기록: 단가는 읽기 단계 문장에서 `t.unit_price`로 함께 읽고, 기존 판정을 거친 새 선점 저장 경로에서만 `단가 × 좌석 수`를 쓰기 트랜잭션에 넘긴다. 기존 선점의 사본은 `h.amount`를 읽는다. `PaymentTransactions.begin`은 `hold.amount`를 쓰고 `trains` 의존성을 지웠다. 복구는 그대로 `payment_attempt.amount`다.
+  - 기록: 락 대기 테스트 둘은 준비용 SQL이 `amount`의 not null 위반으로 실패했고, `train.unitPrice`를 넣은 뒤 통과했다. `./gradlew build`(두 모듈) 성공, 루트 `:test` 22개 클래스·502개, 실패·오류·건너뜀 0. `PaymentTest`의 SQL 로그에서 선점 INSERT 7건 모두 `amount`를 담고, 결제 시작 구간 7개 가운데 열차 조회가 있는 구간은 0개였다(`0fc9276`에서는 7개). 이 단계의 테스트는 금액을 어디서 읽는지 구분하지 못한다. 구분은 13-6의 혼합 등급 금액 사례가 한다.
 - [ ] 13-4a 좌석 선점 전환: 생성, 반환, 재전송 판정, 응답 형식(`seats` 목록, `amount`), `InvariantCheck`의 I1 교체, 결제 테스트 셋의 잔여 수 읽기 경로. 순차 사례(재전송 둘, 한도와 점유, 한도와 없는 좌석, 반환 뒤 이력)와 같은 사용자의 동시 선점, 같은 요청 키의 동시 요청. 수량 방식의 락 대기 테스트 둘, 초과 판매 테스트, 선점 생성과 선점 취소 테스트는 여기서 지운다. 작업 규칙 10절의 나머지를 함께 지운다. 형식 검증의 "문자열이 아닌 원소"는 대표값 null 하나로 확인한다(500이 아니라 `400 INVALID_SEATS`). 입력 조합은 더 늘리지 않는다(작업 규칙 6절 "만들지 않는 테스트")
   - 완료 기준: 순차 흐름 테스트와 순차 사례가 좌석 방식으로 통과하고 새 I1 검사가 통과한다. 거절된 요청이 `hold`와 `hold_seat`를 남기지 않는다. 결제 테스트는 결제 결과와 잔여 수의 기대값을 그대로 둔다. 좌석 경합은 13-4b에서 시험한다. 13-4a가 닫힌 시점에는 좌석 경합 테스트가 없다
   - 상태: 시작 전

@@ -8,7 +8,6 @@ import com.example.trainreservation.hold.PaymentResult
 import com.example.trainreservation.hold.TransitionDecision
 import com.example.trainreservation.hold.TransitionWriter
 import com.example.trainreservation.hold.decide
-import com.example.trainreservation.train.TrainRepository
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
@@ -18,7 +17,6 @@ import java.util.UUID
 @Component
 class PaymentTransactions(
 	private val holds: HoldRepository,
-	private val trains: TrainRepository,
 	private val attempts: PaymentAttemptRepository,
 	private val writer: TransitionWriter,
 	private val clock: Clock,
@@ -37,15 +35,14 @@ class PaymentTransactions(
 		val snapshot = HoldSnapshot(hold.status, hold.expiresAt, hold.currentAttemptId, currentAttemptStatus = null)
 		return when (val decision = decide(snapshot, HoldEvent.StartPayment, clock.instant())) {
 			is TransitionDecision.Transition -> {
-				// 명세 1절: 결제 금액은 서버가 단가 × 좌석 수로 계산한다. 단가는 바뀌지 않아 락 없이 읽는다.
-				val train = trains.findById(hold.trainId).orElseThrow()
 				val attempt = attempts.save(
 					PaymentAttempt(
 						holdId = holdId,
 						requestKey = requestKey,
 						// 요청 키와 섞지 않는다(작업 규칙 5절). 시도마다 새로 만든다.
 						pgIdempotencyKey = "pg-" + UUID.randomUUID(),
-						amount = train.unitPrice * hold.seats,
+						// 명세 9절 1단계: 결제 금액은 선점에 저장된 금액을 읽는다. 여기서 다시 계산하지 않는다.
+						amount = hold.amount,
 						status = PaymentAttemptStatus.PENDING,
 						createdAt = clock.instant(),
 					),

@@ -80,12 +80,14 @@ class ConditionalUpdateLockWaitTest {
 					// 준비용 선점은 실제 호출과 사용자·요청 키가 다르다. INSERT와 차감을 함께 해 끝의 공용 검사(I1)가 성립하게 한다.
 					// FOR UPDATE를 쓰지 않고 재고 열만 바꾸는 UPDATE로 열차 행을 쥔다.
 					holder.prepareStatement(
-						"insert into hold (train_id, user_id, seats, status, expires_at, request_key) values (?, ?, 1, 'ACTIVE', ?, ?)",
+						"insert into hold (train_id, user_id, seats, amount, status, expires_at, request_key) values (?, ?, 1, ?, 'ACTIVE', ?, ?)",
 					).use { insert ->
 						insert.setLong(1, train.id!!)
 						insert.setString(2, "user-" + UUID.randomUUID())
-						insert.setTimestamp(3, Timestamp.from(clock.instant().plus(Duration.ofMinutes(5))))
-						insert.setString(4, "k-holder")
+						// 금액은 1석의 단가다. 테스트 열차를 만든 값에서 가져온다.
+						insert.setLong(3, train.unitPrice)
+						insert.setTimestamp(4, Timestamp.from(clock.instant().plus(Duration.ofMinutes(5))))
+						insert.setString(5, "k-holder")
 						insert.executeUpdate()
 					}
 					val updated = holder.prepareStatement(

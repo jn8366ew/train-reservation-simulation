@@ -34,6 +34,7 @@ class ResponseMappingTest {
 			trainId = 1,
 			userId = "user-1",
 			seats = 2,
+			amount = 100_000,
 			status = HoldStatus.ACTIVE,
 			expiresAt = Instant.parse("2026-12-01T10:05:00Z"),
 			requestKey = "key-1",

@@ -33,7 +33,6 @@ fun holdCreationResponse(result: HoldCreation): ResponseEntity<Any> = when (resu
 		HoldRejection.TRAIN_NOT_FOUND -> reject(HttpStatus.NOT_FOUND, result.reason.name)
 		HoldRejection.NOT_ENOUGH_SEATS, HoldRejection.USER_LIMIT_EXCEEDED -> reject(HttpStatus.CONFLICT, result.reason.name)
 		HoldRejection.REQUEST_KEY_CONFLICT -> reject(HttpStatus.UNPROCESSABLE_CONTENT, result.reason.name)
-		HoldRejection.SEAT_STORE_UNAVAILABLE -> reject(HttpStatus.SERVICE_UNAVAILABLE, result.reason.name)
 	}
 }
 
@@ -61,10 +60,6 @@ fun headerRejectionResponse(rejection: HeaderRejection): ResponseEntity<Any> =
 	reject(HttpStatus.BAD_REQUEST, rejection.name)
 
 fun trainNotFoundResponse(): ResponseEntity<Any> = reject(HttpStatus.NOT_FOUND, HoldRejection.TRAIN_NOT_FOUND.name)
-
-// 명세 16절: 재고 저장소를 쓸 수 없거나 믿을 수 없음(Redis 방식). 잔여 조회가 쓴다.
-fun seatStoreUnavailableResponse(): ResponseEntity<Any> =
-	reject(HttpStatus.SERVICE_UNAVAILABLE, HoldRejection.SEAT_STORE_UNAVAILABLE.name)
 
 private const val HOLD_NOT_FOUND = "HOLD_NOT_FOUND"
 

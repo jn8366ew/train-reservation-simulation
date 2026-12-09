@@ -29,12 +29,12 @@ import kotlin.test.assertTrue
 // 명세 12절 선점 경합: 잔여 1석에서 다른 트랜잭션이 잔여를 0으로 줄이고 커밋하지 않은 동안,
 // 조건부 UPDATE 방식의 선점 생성이 읽기 단계를 지나 재고 차감에서 기다린다.
 // 조건부 UPDATE 방식에만 돈다. "읽기를 통과한 뒤 재고 차감에서 기다리는" 경로는 이 방식에만 있다.
-// 비관적 락 방식은 열차 행 락을 얻은 뒤에 재고를 읽는다(작업 규칙 6절, ADR 0009).
+// `v1-quantity`의 비관적 락 방식은 열차 행 락을 얻은 뒤에 재고를 읽었다(ADR 0009).
 //
 // 전제와 한계: 이 구간에 테스트가 띄운 호출은 하나뿐이고, 테스트는 JVM 하나에서 차례로 돈다(병렬 포크 없음).
 // 그 연결이 워커의 호출이라는 것은 소거로 판단한 것이다. 최종 결과 단언은 호출 식별을 대신하지 않는다.
 @Import(TestcontainersConfiguration::class, TestClockConfiguration::class, InvariantCheck::class)
-@SpringBootTest(properties = ["reservation.hold-creation=conditional-update", "logging.level.org.hibernate.SQL=debug"])
+@SpringBootTest(properties = ["logging.level.org.hibernate.SQL=debug"])
 class ConditionalUpdateLockWaitTest {
 
 	@Autowired

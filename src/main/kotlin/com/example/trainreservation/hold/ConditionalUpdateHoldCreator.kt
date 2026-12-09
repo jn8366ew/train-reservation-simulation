@@ -1,7 +1,6 @@
 package com.example.trainreservation.hold
 
 import com.example.trainreservation.train.TrainRepository
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
@@ -14,7 +13,6 @@ import java.time.OffsetDateTime
 // 읽기 단계와 쓰기 트랜잭션은 별도 빈의 메서드다. 같은 빈 안의 호출은 프록시를 거치지 않아 @Transactional이 적용되지 않는다.
 // 읽기가 끝나 연결을 돌려준 뒤에 쓰기를 부른다. 요청 하나가 두 연결을 겹쳐 쥐지 않는다.
 @Component
-@ConditionalOnProperty(name = ["reservation.hold-creation"], havingValue = "conditional-update")
 class ConditionalUpdateHoldCreator(
 	private val reads: ConditionalUpdateReads,
 	private val writes: ConditionalUpdateWrites,
@@ -48,7 +46,6 @@ class HoldCreationSnapshot(
 )
 
 @Component
-@ConditionalOnProperty(name = ["reservation.hold-creation"], havingValue = "conditional-update")
 class ConditionalUpdateReads(
 	private val jdbc: NamedParameterJdbcTemplate,
 ) {
@@ -91,7 +88,7 @@ class ConditionalUpdateReads(
 	}
 }
 
-// 읽기 단계 문장의 hold_ 열로 기존 선점의 사본을 만든다. 영속성 컨텍스트에 붙어 있지 않다. Redis 방식의 읽기 단계도 같은 열을 읽는다.
+// 읽기 단계 문장의 hold_ 열로 기존 선점의 사본을 만든다. 영속성 컨텍스트에 붙어 있지 않다.
 internal fun existingHold(row: ResultSet, userId: String, requestKey: String): Hold? =
 	row.getObject("hold_id", java.lang.Long::class.java)?.let { holdId ->
 		Hold(
@@ -106,7 +103,6 @@ internal fun existingHold(row: ResultSet, userId: String, requestKey: String): H
 	}
 
 @Component
-@ConditionalOnProperty(name = ["reservation.hold-creation"], havingValue = "conditional-update")
 class ConditionalUpdateWrites(
 	private val trains: TrainRepository,
 	private val holds: HoldRepository,

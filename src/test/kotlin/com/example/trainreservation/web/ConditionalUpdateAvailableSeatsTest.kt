@@ -9,6 +9,6 @@ import org.springframework.context.annotation.Import
 
 // 잔여 좌석 조회의 계약을 조건부 UPDATE 방식에 돌린다.
 @Import(TestcontainersConfiguration::class, TestClockConfiguration::class, InvariantCheck::class)
-@SpringBootTest(properties = ["reservation.hold-creation=conditional-update"])
+@SpringBootTest
 @AutoConfigureMockMvc
 class ConditionalUpdateAvailableSeatsTest : AvailableSeatsTest()

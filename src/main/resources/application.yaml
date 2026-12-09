@@ -14,13 +14,6 @@ spring:
       ddl-auto: validate
     # PG 호출 동안 커넥션을 붙잡지 않게 요청 단위 EntityManager를 끈다(명세 9절).
     open-in-view: false
-  data:
-    redis:
-      # ADR 0010: Redis는 재고 수와 스크립트로만 쓴다. Spring Data 저장소를 찾지 않게 끈다.
-      repositories:
-        enabled: false
-      # 명세 13절의 예시값: Redis 명령 제한 시간. 지정하지 않으면 Lettuce 기본값(60초)이 된다.
-      timeout: 1s
   jackson:
     deserialization:
       # 명세 16절: 소수 수량을 정수로 바꿔 받지 않고 잘못된 수량으로 거절한다. Jackson 기본값은 소수점 아래를 버린다.

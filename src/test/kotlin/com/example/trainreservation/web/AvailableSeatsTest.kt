@@ -14,7 +14,7 @@ import org.springframework.test.web.servlet.post
 import java.util.UUID
 
 // 잔여 좌석 조회의 HTTP 계약을 실제 빈과 DB를 이은 경로로 고정한다. 바꿔 끼울 자리(ADR 0010)를 넣기 전에 만든다.
-// 세 생성 방식에 같은 계약을 돌리려고 방식마다 하위 클래스를 둔다(로드맵 10-1 조건 4, 10-1c2).
+// 생성 방식이 조건부 UPDATE 하나만 남았지만 하위 클래스 구조는 그대로 둔다. 구조는 13-4a에서 좌석 방식으로 옮길 때 정한다(13-2).
 abstract class AvailableSeatsTest {
 
 	@Autowired
@@ -56,7 +56,7 @@ abstract class AvailableSeatsTest {
 		}
 	}
 
-	// 판매 가능 수량을 두는 자리가 방식마다 다르다. Redis 방식의 하위 클래스는 재고 키를 함께 넣는다.
+	// `v1-quantity`에서 다른 생성 방식의 하위 클래스가 재정의하던 자리다. 구조는 13-4a에서 정한다.
 	protected open fun newTrain(totalSeats: Int): Train =
 		trains.save(Train(totalSeats = totalSeats, availableSeats = totalSeats, unitPrice = 50_000))
 }

@@ -16,7 +16,7 @@ import kotlin.test.assertTrue
 // 설정값(좌석 수, 요청 수, 반복 수)은 실험 2 문서 3~4절의 값이다.
 // 판정은 DB에 남은 값과 공용 검사로 한다. 같은 요청 키 상황만 "모든 응답이 같은 선점"을 위해 응답을 본다.
 // 반복마다 전용 열차와 사용자 ID를 새로 만든다. 테스트 메서드의 트랜잭션 롤백에 의존하지 않는다.
-// 세 생성 방식에 같은 테스트를 돌리려고 방식마다 하위 클래스를 둔다(작업 규칙 6절, ADR 0009, 0010).
+// 생성 방식이 조건부 UPDATE 하나만 남았지만 하위 클래스 구조는 그대로 둔다. 구조는 13-4a에서 좌석 방식으로 옮길 때 정한다(13-2).
 abstract class ConcurrentHoldTest {
 
 	@Autowired
@@ -128,7 +128,7 @@ abstract class ConcurrentHoldTest {
 		assertTrue(available >= 0, "판매 가능 수량이 음수다: $available, $summary")
 	}
 
-	// 판매 가능 수량을 두는 자리가 방식마다 다르다(ADR 0010 T14). Redis 방식의 하위 클래스는 재고 키를 함께 넣고 R을 읽는다.
+	// `v1-quantity`에서 다른 생성 방식의 하위 클래스가 재정의하던 자리다(ADR 0010 T14). 구조는 13-4a에서 정한다.
 	protected open fun newTrain(totalSeats: Int): Train =
 		trains.save(Train(totalSeats = totalSeats, availableSeats = totalSeats, unitPrice = 50_000))
 

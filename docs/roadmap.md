@@ -550,9 +550,12 @@
   - 기록: `SeatRepository`는 만들지 않았다. 도우미 `saveTrainWithSeats`는 열차를 `TrainRepository`로, 좌석을 `JdbcTemplate`의 일괄 실행으로 넣는다. V3의 외래 키 때문에 기존 테스트의 `truncate` 세 곳(`ConcurrentPaymentTest`, `RecoveryTest`, `RedisHoldCreationTest`의 상수)에 `hold_seat, seat`를 더했다(승인된 예외).
   - 기록: `SeatLayoutTest`는 V3 없이 `Schema validation: missing table [seat]`로 실패했고, V3를 넣은 뒤 통과했다. `ddl-auto: validate`는 `Seat` 매핑과 `car varchar(1)`의 조합에서 통과했다. `./gradlew build`는 34개 클래스, 718개 테스트, 실패 0이었다.
   - 기록: `LocalSeedData`는 두 열차와 좌석 2,000행을 `TransactionTemplate` 하나로 커밋한다. `:bootTestRun`에서 두 열차가 각각 특등 250, 일반 750(총 1,000)으로 들어갔다. 단가는 59,800 / 52,900 그대로이고, 시드 단가(특등 50,000, 일반 30,000)는 13-6이다. collation 확인 결과는 계획 4절에 적었다. 8080을 다른 프로세스가 쓰고 있어 `--args='--server.port=0'`으로 띄웠다.
-- [ ] 13-2 옛 방식 제거: `PessimisticLockHoldCreator`, `Redis*.kt` 5개와 그 테스트, 방식별 하위 클래스 테스트, 방식 전환 설정, `application.yaml`, `build.gradle.kts`, 503 관련 코드(사유 `SEAT_STORE_UNAVAILABLE`, `web/Controllers.kt`의 예외 처리, `web/ResponseMapping.kt`의 두 곳, `web/ResponseMappingTest`의 503 사례). 작업 규칙 10절의 Redis·비관적 락 줄과 9절의 Redis 문장 둘을 함께 지운다
+- [x] 13-2 옛 방식 제거: `PessimisticLockHoldCreator`, `Redis*.kt` 5개와 그 테스트, 방식별 하위 클래스 테스트, 방식 전환 설정, `application.yaml`, `build.gradle.kts`, 503 관련 코드(사유 `SEAT_STORE_UNAVAILABLE`, `web/Controllers.kt`의 예외 처리, `web/ResponseMapping.kt`의 두 곳, `web/ResponseMappingTest`의 503 사례). 작업 규칙 10절의 Redis·비관적 락 줄과 9절의 Redis 문장 둘을 함께 지운다
   - 완료 기준: 조건부 UPDATE 방식만 남은 상태로 기존 테스트가 모두 통과한다. `SEAT_STORE_UNAVAILABLE`과 503을 만드는 코드가 없다
-  - 상태: 시작 전
+  - 상태: 완료(2026-12-09). 작업 지시는 [13-2 작업 지시](adr/13-2-work-instruction.md)다.
+  - 기록: main 파일 여섯(`PessimisticLockHoldCreator`, `Redis*.kt` 다섯)과 테스트 파일 열넷(방식별 하위 클래스 여섯, Redis 전용 테스트 여섯, 지원 코드 둘)을 지웠다. 조건부 UPDATE 빈의 `@ConditionalOnProperty`, `TrainRowSeatStock`의 `@ConditionalOnExpression`, 503 경로, `spring.data.redis` 설정, Redis 스타터 의존성을 지웠다. `SeatStock`·`HoldCreator` 인터페이스와 추상 테스트 클래스는 남겼다(13-4a에서 정함).
+  - 기록: `InvariantCheck`의 Redis 분기와 인자를 지우고 I1은 수량 식 그대로다. 조건부 UPDATE 하위 클래스 넷에서 `reservation.hold-creation=conditional-update`를 뺐다. 모의 PG의 장애 주입 503과 결제 테스트, 초과 판매·생성과 취소 경합·락 대기 둘은 13-4a까지 남겼다.
+  - 기록: `./gradlew build`(두 모듈) 성공. 루트 `:test`는 22개 클래스, 502개 테스트, 실패·오류·건너뜀 0이었다. 설정을 주지 않아 비관적 락 방식으로 돌던 테스트가 조건부 UPDATE 방식으로 모두 통과했다. 런타임 클래스패스에 Redis 클라이언트가 없고, `:bootTestRun`은 Redis 설정 없이 떠서 시드 로그를 냈다. `perf/`의 방식 인자는 그대로 두었다(main에서는 무시됨).
 - [ ] 13-3 금액을 선점에 저장: `hold.amount` 컬럼, 선점 생성(`단가 × 좌석 수`를 저장), `PaymentTransactions.begin`의 금액 한 줄, `Hold`를 직접 만드는 네 곳(`web/ResponseMappingTest.kt:33`, `hold/CancelLockWaitTest.kt:79`, `hold/ConditionalUpdateLockWaitTest.kt:83`, `ConditionalUpdateHoldCreator.existingHold`의 읽기 문장)
   - 완료 기준: 동작과 응답이 바뀌지 않는다. 기존 결제·복구 테스트가 기대값을 고치지 않고 통과한다
   - 상태: 시작 전

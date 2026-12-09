@@ -1,13 +1,9 @@
 package com.example.trainreservation.support
 
-import com.example.trainreservation.hold.RedisSeatStore
 import com.example.trainreservation.hold.ReservationProperties
 import com.example.trainreservation.payment.FakePaymentGateway
 import com.example.trainreservation.payment.PaymentGateway
-import org.springframework.beans.factory.ObjectProvider
-import org.springframework.beans.factory.annotation.Value
 import org.springframework.boot.test.context.TestComponent
-import org.springframework.data.redis.core.StringRedisTemplate
 import org.springframework.jdbc.core.JdbcTemplate
 import kotlin.test.fail
 
@@ -15,27 +11,20 @@ import kotlin.test.fail
 // DB에 남은 값만으로 확인할 수 있는 것만 담는다. I3, I5, I7은 변경 이력이 필요해 여기서 다루지 않는다.
 // I7은 반환이 중복되면 I1이 깨지므로 I1이 대신 잡는다.
 // I8은 모의 PG 테이블을 직접 읽는다. 애플리케이션 코드가 아니라 테스트 확인 수단이라 허용된다(명세 11절).
-// Redis 방식에서는 I1 대신 명세 6절의 Redis 방식 식을 검사한다(작업 규칙 6절). R은 테스트 Redis의 재고 키를 직접 읽는다.
-// 검사 대상 열차는 DB의 열차 전부다. Redis 방식의 테스트는 DB와 Redis를 같은 범위(테스트마다)로 초기화하므로, DB에 있는 열차는 모두 재고 키가 있어야 한다.
-// 재고 키가 없다는 이유로 열차를 자동으로 빼지 않는다. 의도적으로 키를 없앤 열차만 keylessTrains로 받아 R 검사를 뺀다.
 @TestComponent
 class InvariantCheck(
 	private val jdbc: JdbcTemplate,
 	private val properties: ReservationProperties,
 	private val gateway: PaymentGateway,
-	private val redis: ObjectProvider<StringRedisTemplate>,
-	@Value("\${reservation.hold-creation:pessimistic-lock}") private val holdCreation: String,
 ) {
 
 	// I8은 가짜 구현의 mock_pg.payment를 읽는다. HTTP 구현에서는 이 테이블이 늘 비어 있어 확인 없이 통과하므로 checkI8 = false로 부른다(ADR 0006 감수한 것).
 	// 기본값은 확인이다. 기존 테스트가 실수로 I8을 건너뛰지 않게 하기 위해서다.
-	// keylessTrains: 테스트가 의도적으로 재고 키를 두지 않은 열차(Redis 방식, 명세 12절 "재고 키 없음"). 그 열차도 0 ≤ S ≤ T는 검사한다.
-	fun assertAll(checkI8: Boolean = true, keylessTrains: Set<Long> = emptySet()) {
+	fun assertAll(checkI8: Boolean = true) {
 		// 반대로 HTTP 테스트가 인자를 빼먹으면 빈 테이블을 읽고 통과하므로 막는다.
 		check(!checkI8 || gateway is FakePaymentGateway) { "HTTP 구현에서는 I8을 확인할 수 없다. checkI8 = false로 부른다." }
-		check(keylessTrains.isEmpty() || holdCreation == REDIS) { "재고 키를 뺄 열차는 Redis 방식에서만 받는다." }
 		val violations = buildList {
-			if (holdCreation == REDIS) addAll(redisStock(keylessTrains)) else addAll(query("I1", I1))
+			addAll(query("I1", I1))
 			addAll(query("I2", I2, properties.userSeatLimit))
 			addAll(query("I4", I4))
 			addAll(query("I6", I6))
@@ -48,33 +37,7 @@ class InvariantCheck(
 	private fun query(name: String, sql: String, vararg args: Any): List<String> =
 		jdbc.queryForList(sql, String::class.java, *args).map { "$name: $it" }
 
-	// 명세 6절 Redis 방식: 0 ≤ S ≤ T, 0 ≤ R ≤ T − S. S는 ACTIVE, PAYING, CONFIRMED 선점의 좌석 합이다.
-	private fun redisStock(keylessTrains: Set<Long>): List<String> {
-		val stocks = redis.getObject().opsForValue()
-		return jdbc.query(TRAIN_SEATS) { row, _ -> Triple(row.getLong("id"), row.getLong("total"), row.getLong("owned")) }
-			.flatMap { (trainId, total, owned) ->
-				buildList {
-					if (owned < 0 || owned > total) add("I1(Redis): train $trainId, S=$owned, T=$total")
-					if (trainId !in keylessTrains) {
-						val raw = stocks.get(RedisSeatStore.stockKey(trainId))
-						val r = raw?.toLongOrNull()
-						if (r == null) add("I1(Redis): train $trainId, 재고 키가 없거나 정수가 아니다($raw)")
-						else if (r < 0 || r > total - owned) add("I1(Redis): train $trainId, R=$r, T=$total, S=$owned")
-					}
-				}
-			}
-	}
-
 	private companion object {
-		const val REDIS = "redis"
-
-		const val TRAIN_SEATS = """
-			select t.id, t.total_seats as total,
-			       coalesce((select sum(h.seats) from hold h
-			                 where h.train_id = t.id and h.status in ('ACTIVE', 'PAYING', 'CONFIRMED')), 0) as owned
-			from train t
-		"""
-
 		const val I1 = """
 			select 'train ' || t.id from train t
 			left join (

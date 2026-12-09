@@ -8,6 +8,7 @@ import org.springframework.transaction.interceptor.TransactionAspectSupport
 import java.sql.ResultSet
 import java.time.Clock
 import java.time.OffsetDateTime
+import java.time.temporal.ChronoUnit
 
 // 명세 8절 선점 생성(ADR 0013). 트랜잭션을 걸지 않는 조정 메서드다. 형식 검증(판정 1)은 HoldService가 먼저 했다.
 // 읽기 단계와 쓰기 트랜잭션은 별도 빈의 메서드다. 같은 빈 안의 호출은 프록시를 거치지 않아 @Transactional이 적용되지 않는다.
@@ -137,6 +138,10 @@ class HoldCreationWrites(
 		// 키가 겹치는 다른 사용자·열차는 서로 기다릴 뿐이고 결과는 바뀌지 않는다.
 		holds.lockUserTrain(userId.hashCode(), trainId.toInt())
 
+		// 만료 시각은 생성 때 한 번 정한다(ADR 0002 결정 2). DB가 보존하는 해상도(1µs)로 잘라 확정해,
+		// 저장한 값과 첫 응답이 같고 재전송·단건 조회도 같은 값을 주게 한다.
+		val expiresAt = clock.instant().plus(properties.holdDuration).truncatedTo(ChronoUnit.MICROS)
+
 		// 명세 8절: 저장을 검사보다 먼저 한다. 같은 요청 키의 동시 요청이 고유 제약에서 판정되게 한다.
 		// IDENTITY라 즉시 INSERT된다. 그래서 아래 좌석 연결의 외래 키가 이 선점을 가리킬 수 있다.
 		val hold = holds.save(
@@ -148,7 +153,7 @@ class HoldCreationWrites(
 				// 명세 8절 쓰기 트랜잭션 2: 금액은 저장할 때 기록한다. 확보 뒤에 다시 써넣지 않는다.
 				amount = amount,
 				status = HoldStatus.ACTIVE,
-				expiresAt = clock.instant().plus(properties.holdDuration),
+				expiresAt = expiresAt,
 				requestKey = requestKey,
 			),
 		)

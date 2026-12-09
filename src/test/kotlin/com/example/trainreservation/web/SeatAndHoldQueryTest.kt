@@ -98,7 +98,22 @@ class SeatAndHoldQueryTest {
 
 	@Test
 	fun `12절 조회 3행, 16절 - 선점의 주인이 단건 조회를 하면 선점 생성의 성공 응답과 같은 항목을 준다`() {
-		val created = createHold(train = newTrain(), seats = listOf("A1", "F1"))
+		// 마이크로초 아래 자릿수가 있는 시각. 만료 시각은 생성 때 한 번 정하므로(ADR 0002 결정 2)
+		// 생성·재전송·단건 조회가 같은 값을 줘야 한다. DB 해상도(1µs) 아래 자릿수가 응답마다 달라지면 실패한다.
+		clock.now = Instant.parse("2026-12-01T10:00:00.645379200Z")
+		val train = newTrain()
+		val created = createHold(train = train, seats = listOf("A1", "F1"))
+
+		// 같은 요청 키의 재전송은 같은 선점의 응답을 준다(명세 16절: 첫 응답과 같은 코드).
+		mvc.post("/trains/${train.id}/holds") {
+			header(USER_ID_HEADER, owner)
+			header(REQUEST_KEY_HEADER, created.requestKey)
+			contentType = MediaType.APPLICATION_JSON
+			content = jsonMapper.writeValueAsString(mapOf("seats" to listOf("A1", "F1")))
+		}.andExpect {
+			status { isCreated() }
+			content { json(created.body, JsonCompareMode.STRICT) }
+		}
 
 		mvc.get("/holds/${created.holdId}") { header(USER_ID_HEADER, owner) }.andExpect {
 			status { isOk() }
@@ -160,21 +175,22 @@ class SeatAndHoldQueryTest {
 		}
 	}
 
-	private class Created(val holdId: Long, val body: String, val expiresAt: String)
+	private class Created(val holdId: Long, val body: String, val expiresAt: String, val requestKey: String)
 
 	// A10을 넣어 좌석 순서가 숫자 순(A2가 A10보다 앞)인지 본다. A~E호차는 특등, F~T호차는 일반이다(명세 1절).
 	private fun newTrain(): Train =
 		saveTrainWithSeats(trains, jdbc, listOf("A1", "A2", "A3", "A4", "A10", "F1", "F2", "F3", "F4", "F5"), UNIT_PRICE)
 
 	private fun createHold(train: Train, seats: List<String>): Created {
+		val requestKey = "key-" + UUID.randomUUID()
 		val body = mvc.post("/trains/${train.id}/holds") {
 			header(USER_ID_HEADER, owner)
-			header(REQUEST_KEY_HEADER, "key-" + UUID.randomUUID())
+			header(REQUEST_KEY_HEADER, requestKey)
 			contentType = MediaType.APPLICATION_JSON
 			content = jsonMapper.writeValueAsString(mapOf("seats" to seats))
 		}.andExpect { status { isCreated() } }.andReturn().response.contentAsString
 		val node = jsonMapper.readTree(body)
-		return Created(node.get("holdId").asLong(), body, node.get("expiresAt").asString())
+		return Created(node.get("holdId").asLong(), body, node.get("expiresAt").asString(), requestKey)
 	}
 
 	// 기대 본문은 명세에서 계산한다. 13-6 전에는 두 등급 모두 그 열차의 단가다. 순서는 호차 → 번호의 숫자 오름차순이다.

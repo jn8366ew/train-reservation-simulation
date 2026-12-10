@@ -1,10 +1,10 @@
 # 실험 11. 좌석 선택 관측
 
-- 상태: 조건 고정, 반복 수 보정(2026-12-10, 3.5), 보정 뒤 실행 전
+- 상태: 완료(2026-12-10). 관측 실행 `20261210-134727-obs`(커밋 `d47ae1f`), 반복 수 보정(3.5)
 - 날짜: 2026-12-10
 - 기준: [ADR 0013](../adr/0013-seat-assignment.md) "관측과 그 해석"(104~113행)·결정 10·완료 기준 177행, [13-8 작업 지시](../adr/13-8-work-instruction.md), 13단계 계획 4절 "관측(13-8)"
 
-1~5절은 실행 전에 정한 값이다. 실행 중에 바꾸지 않는다. 바꿔야 하면 멈추고 이 문서를 먼저 고친다. 6~7절은 실행 뒤에 채운다.
+1~5절은 실행 전에 정한 값이다. 실행 중에 바꾸지 않는다. 바꿔야 하면 멈추고 이 문서를 먼저 고친다(3.5가 그 기록이다). 6~7절은 실행 뒤에 채웠다.
 
 ## 1. 질문
 
@@ -312,8 +312,112 @@ bash perf/run-all.sh observe
 
 ## 6. 결과
 
-(커밋 2에서 채운다.)
+### 6.1 실행 기록
+
+- **관측(결과로 쓰는 실행)**: `perf/results/20261210-134727-obs/`
+  - 커밋 `d47ae1f`, 작업 트리 깨끗함. 2026-12-10 13:47:27~13:48:42
+  - 두 패턴 모두 3.4를 채웠고 불변 조건 위반은 0, 5.4 항목은 없었다. 요약 끝 줄은 `completed: yes`다.
+- **짧은 시험(통과 기록만)**: `perf/results/20261210-134424-obs-short/`
+  - 커밋 `d47ae1f`. 두 패턴 모두 `select_started=20`, 3.4 충족, 위반 0, `completed: yes`
+- **최초 실행(`9aab663`)**: `20261210-132619-obs-short/`, `20261210-133021-obs/`
+  - 당시 판정인 "조건 미달"을 유지한다(3.5). 두 패턴 비교에 쓰지 않는다.
+- 원자료는 모두 보존한다. `seat_obs`도 보존한다. 지울지는 소유자가 따로 정한다.
+
+### 6.2 본 실행 요약(20261210-134727-obs)
+
+| 항목 | 전체(all) | 한 호차(car-A) |
+|---|---|---|
+| 예정 / k6 반복 시작 / 좌석 선택 시작 / 초과 생략 | 400 / 401 / 400 / 1 | 400 / 401 / 400 / 1 |
+| 끝난 반복 / `dropped_iterations` / 중단 / 예외 | 401 / 0 / 0 / 0 | 401 / 0 / 0 / 0 |
+| 조회 200 / 조회 오류 | 400 / 0 | 400 / 0 |
+| 빈자리 부족 | 0 | 375 |
+| 선점 요청 | 400 | 25 |
+| 선점 201 / 409 `SEAT_TAKEN` / 오류 / 예상 밖 | 400 / 0 / 0 / 0 | 25 / 0 / 0 / 0 |
+| 대조식 0 · 1 · 2 | 성립 · 성립 · 성립 | 성립 · 성립 · 성립 |
+| 조회 200 p50 / p95 / p99 / max (ms), 표본 | 2.5 / 3.0 / 4.5 / 7.5, 400 | 2.5 / 3.5 / 3.6 / 14.0, 400 |
+| 선점 201 p50 / p95 / p99 / max (ms), 표본 | 8.5 / 10.5 / 12.5 / 30.8, 400 | 8.0 / 9.5 / 9.9 / 10.0, 25 |
+| 선점 409 응답시간 | 표본 없음 | 표본 없음 |
+| 첫 빈자리 부족 / 마지막 201 (클라이언트, 초) | 표본 없음 / 7.996 | 0.505 / 0.492 |
+| DB 선점 / 활성 선점 / 연결 / 활성 연결 / 범위 밖 연결 | 400 / 400 / 800 / 800 / 0 | 25 / 25 / 50 / 50 / 0 |
+| DB 선점 − `hold_201` | 0 | 0 |
+| 불변 조건 위반 | 0 | 0 |
+
+### 6.3 `summary.txt`의 줄(원문 그대로)
+
+```
+== pattern all (train 1 range all; warmup on train 2)
+  restart: app pid 41716 java 25.0.4 log app-all.log | reset.sql exit 0, last line reset-done, seats train1=1000 train2=1000 holds=0 links=0 trains=2 | sessions named train-reservation=10, GET /trains/1 and /trains/2 availableSeats=1000, GET /trains/1/seats AVAILABLE=1000
+  warmup 20261210-134727-all-warmup (train 2, all, 50/s x 8s, planned 400; reference only): k6 started=401 select_started=400 over_skipped=1 finished=401 dropped=0 get_200=400 get_error=0 insufficient=0 hold_total=400 201=400 409=0 hold_error=0 k6 interrupted=0
+  main 20261210-134727-all-main (train 1, all, 50/s x 8s, k6 wall 8.3s)
+    iterations: planned=400 k6 started=401 select_started=400 over_skipped=1 finished=401 interrupted(started-finished)=0 k6 interrupted=0 exceptions=0 dropped_iterations=0 k6 iterations=401
+    get: total=400 200=400 error=0 (timeout=0 conn=0 5xx=0 non200=0 body=0)
+    insufficient=0
+    hold: total=400 201=400 409 SEAT_TAKEN=0 error=0 (5xx=0 timeout=0 conn=0 unexpected=0 [409 USER_LIMIT_EXCEEDED=0 409 other=0 400=0 404=0 422=0 other=0])
+    identity 0: k6 started(401) = select_started(400) + over_skipped(1) = 401 -> holds
+    identity 1: select_started(400) = get_error(0) + insufficient(0) + hold_total(400) = 400 -> holds
+    identity 2: hold_total(400) = 201(400) + SEAT_TAKEN(0) + hold_error(0) = 400 -> holds (hold_error = 5xx+timeout+conn+unexpected = 0 -> holds)
+    latency get 200: p50=2.5 p95=3.0 p99=4.5 max=7.5 n=400
+    latency hold 201: p50=8.5 p95=10.5 p99=12.5 max=30.8 n=400
+    latency hold 409 SEAT_TAKEN: 표본 없음(n=0)
+    client-observed (from scenario start): first insufficient=표본 없음 last 201=7.996s
+    sql: invariants.sql exit 0, invariants-done then tally-done (last line), range=all
+    end: port 18080 free, pid 41716 ended, no java process with TrainReservationSpringApplication (3 observations 1s apart), train-reservation sessions on seat_obs = 0
+    db: tally train=1 holds=400 holds_active=400 links=800 active_links=800 active_in_range=800 links_out_of_range=0 expires_span_s=7.975 train2_holds=400
+    invariant violations: 0
+    compare: committed holds - hold_201 = 0 (cause not determined unless request keys are matched) | n/a
+    comparison conditions: met (select_started=planned, identity 0 holds, dropped 0, interrupted 0, identities hold, SQL exit 0 with both markers)
+
+== pattern car-A (train 1 range car-A; warmup on train 2)
+  restart: app pid 43852 java 25.0.4 log app-car-A.log | reset.sql exit 0, last line reset-done, seats train1=1000 train2=1000 holds=0 links=0 trains=2 | sessions named train-reservation=10, GET /trains/1 and /trains/2 availableSeats=1000, GET /trains/1/seats AVAILABLE=1000
+  warmup 20261210-134727-car-A-warmup (train 2, all, 50/s x 8s, planned 400; reference only): k6 started=401 select_started=400 over_skipped=1 finished=401 dropped=0 get_200=400 get_error=0 insufficient=0 hold_total=400 201=400 409=0 hold_error=0 k6 interrupted=0
+  main 20261210-134727-car-A-main (train 1, car-A, 50/s x 8s, k6 wall 8.3s)
+    iterations: planned=400 k6 started=401 select_started=400 over_skipped=1 finished=401 interrupted(started-finished)=0 k6 interrupted=0 exceptions=0 dropped_iterations=0 k6 iterations=401
+    get: total=400 200=400 error=0 (timeout=0 conn=0 5xx=0 non200=0 body=0)
+    insufficient=375
+    hold: total=25 201=25 409 SEAT_TAKEN=0 error=0 (5xx=0 timeout=0 conn=0 unexpected=0 [409 USER_LIMIT_EXCEEDED=0 409 other=0 400=0 404=0 422=0 other=0])
+    identity 0: k6 started(401) = select_started(400) + over_skipped(1) = 401 -> holds
+    identity 1: select_started(400) = get_error(0) + insufficient(375) + hold_total(25) = 400 -> holds
+    identity 2: hold_total(25) = 201(25) + SEAT_TAKEN(0) + hold_error(0) = 25 -> holds (hold_error = 5xx+timeout+conn+unexpected = 0 -> holds)
+    latency get 200: p50=2.5 p95=3.5 p99=3.6 max=14.0 n=400
+    latency hold 201: p50=8.0 p95=9.5 p99=9.9 max=10.0 n=25
+    latency hold 409 SEAT_TAKEN: 표본 없음(n=0)
+    client-observed (from scenario start): first insufficient=0.505s last 201=0.492s
+    sql: invariants.sql exit 0, invariants-done then tally-done (last line), range=car-A
+    end: port 18080 free, pid 43852 ended, no java process with TrainReservationSpringApplication (3 observations 1s apart), train-reservation sessions on seat_obs = 0
+    db: tally train=1 holds=25 holds_active=25 links=50 active_links=50 active_in_range=50 links_out_of_range=0 expires_span_s=0.475 train2_holds=400
+    invariant violations: 0
+    compare: committed holds - hold_201 = 0 (cause not determined unless request keys are matched) | car-A sold out in DB: yes (holds=25 active_links=50 links_out_of_range=0, cap 25)
+    comparison conditions: met (select_started=planned, identity 0 holds, dropped 0, interrupted 0, identities hold, SQL exit 0 with both markers)
+
+seat_obs: kept (not dropped by this script; dropping it is the owner's decision)
+comparison conditions: met in both patterns
+completed: yes  finished=2026-12-10 13:48:42
+```
 
 ## 7. 해석과 한계
 
-(커밋 2에서 채운다. 적을 한계: 한 호차 성공 표본이 작다(최대 25), 씨앗을 고정하지 않아 같은 선택이 다시 나오지 않는다, 관측 시각은 클라이언트 기준이다, `hold_201`과 커밋된 선점 수의 차이는 원인을 확정하지 않았다(차이가 있을 때), 두 번의 관측이 입증하지 않는 것(ADR 0013 112행).)
+### 7.1 관측한 것
+
+이번 조건에서 관측한 범위만 적는다.
+
+- **전체(all)**: 좌석 선택 400회가 모두 선점 요청으로 이어졌고 400건 모두 201을 받았다.
+  - 빈자리 부족은 0이다. 400 × 2 = 800석 < 1,000석이라 구조상 매진에 닿지 않는다는 2절의 예상과 같다.
+- **한 호차(car-A)**: 선점 요청 25건이 모두 201을 받았다. 나머지 375회는 조회에서 범위 안의 빈자리가 부족해 선점을 보내지 않았다.
+  - 마지막 201 수신은 0.492초, 첫 빈자리 부족 응답은 0.505초였다(클라이언트 관측 시각).
+  - 종료 뒤 DB의 선점 25건, 활성 연결 50개, 범위 밖 연결 0개가 매진 판정을 뒷받침한다. 성공 25건은 ADR 0013의 상한(`50 ÷ 2`)과 같다.
+- **좌석 충돌 응답**: 409 `SEAT_TAKEN`은 전체가 선점 요청 400건 가운데 0건, 한 호차가 25건 가운데 0건이다.
+  - 이번 조건에서 두 패턴 모두 좌석 충돌 응답이 관측되지 않았다.
+- **두 패턴 공통**
+  - 예상 밖 응답(`hold_unexpected`)과 선점 오류는 0이다.
+  - 커밋된 선점 수와 `hold_201`의 차이는 0이다.
+  - 실행 뒤 불변 조건 위반은 0이다.
+
+### 7.2 한계
+
+- 한 호차 패턴의 성공 표본이 작다(25건). 그 응답시간 분포도 25건의 것이다.
+- 씨앗을 고정하지 않았다. 같은 선택은 다시 나오지 않는다.
+- 관측 시각은 클라이언트 기준이다. 서버의 커밋 시각이 아니다.
+- 20ms는 예정된 좌석 선택 시작 간격이고, p99는 성공한 선점 POST의 응답시간이다. 이 값들로는 요청마다 조회부터 커밋까지의 구간이 겹쳤는지 알 수 없다. 충돌 응답이 0건인 이유는 정하지 않는다.
+- `hold_201`과 커밋된 선점 수의 차이는 이번에 두 패턴 모두 0이었다. 원인을 따질 차이가 없었다.
+- k6 `constant-arrival-rate`는 예정보다 1회 더 시작할 수 있다. 넘친 반복은 조회 전에 끝내고 따로 셌다(3.5). 최초 실행에서 예정 + 1번째 시작이 종료 경계에서 생겼다는 설명은 추론이다.
+- 이 관측은 후속 조사 대상을 찾는 데 쓴다. Redis 도입 효과, 교착이 없다는 것, 처리 성능은 입증하지 않는다(ADR 0013 "관측과 그 해석").

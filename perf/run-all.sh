@@ -31,7 +31,8 @@ case "$1" in
 	short) KIND=short; RATE=5; DUR_S=4 ;;
 	*) usage ;;
 esac
-# 예정 시작 횟수. 비교 성립 조건(실제 시작 = 예정)의 기준이다.
+# 예정 횟수. 좌석 선택 시작의 상한이고, 비교 성립 조건(좌석 선택 시작 = 예정)의 기준이다.
+# k6가 시작한 반복이 이보다 많으면 hold-creation.js가 넘친 반복을 조회 전에 끝내고 over_skipped로 센다.
 PLANNED=$((RATE * DUR_S))
 
 K6_VERSION=v2.4.0
@@ -262,7 +263,7 @@ k6_interrupted() {
 	echo "${m:-k6 출력에 없음}"
 }
 
-SUMMARY_KEYS="iter_started iter_finished iter_exception iterations dropped_iterations get_total get_200 get_error get_timeout get_conn get_5xx get_non200 get_body insufficient hold_total hold_201 hold_409_seat_taken hold_error hold_5xx hold_timeout hold_conn hold_unexpected hold_unexpected_409_user_limit hold_unexpected_409_other hold_unexpected_400 hold_unexpected_404 hold_unexpected_422 hold_unexpected_other"
+SUMMARY_KEYS="iter_started select_started over_skipped iter_finished iter_exception iterations dropped_iterations get_total get_200 get_error get_timeout get_conn get_5xx get_non200 get_body insufficient hold_total hold_201 hold_409_seat_taken hold_error hold_5xx hold_timeout hold_conn hold_unexpected hold_unexpected_409_user_limit hold_unexpected_409_other hold_unexpected_400 hold_unexpected_404 hold_unexpected_422 hold_unexpected_other"
 
 # 요약 파일을 읽어 V_<키>에 담는다. 파일이 없거나 summary-complete가 없거나 키가 하나라도 빠지면 SUMOK=no(값을 0으로 채우지 않는다).
 read_summary() {
@@ -283,7 +284,7 @@ warmup_run() {
 	s=$RUNDIR/$run-summary.txt
 	read_summary "$s"
 	if [ "$SUMOK" = yes ]; then
-		sum "  warmup $run (train 2, all, ${RATE}/s x ${DUR_S}s, planned $PLANNED; reference only): started=$V_iter_started finished=$V_iter_finished dropped=$V_dropped_iterations get_200=$V_get_200 get_error=$V_get_error insufficient=$V_insufficient hold_total=$V_hold_total 201=$V_hold_201 409=$V_hold_409_seat_taken hold_error=$V_hold_error k6 interrupted=$(k6_interrupted "$RUNDIR/$run-k6.log")"
+		sum "  warmup $run (train 2, all, ${RATE}/s x ${DUR_S}s, planned $PLANNED; reference only): k6 started=$V_iter_started select_started=$V_select_started over_skipped=$V_over_skipped finished=$V_iter_finished dropped=$V_dropped_iterations get_200=$V_get_200 get_error=$V_get_error insufficient=$V_insufficient hold_total=$V_hold_total 201=$V_hold_201 409=$V_hold_409_seat_taken hold_error=$V_hold_error k6 interrupted=$(k6_interrupted "$RUNDIR/$run-k6.log")"
 	else
 		sum "  warmup $run: summary collection failed ($SUMWHY); values not filled with 0"
 	fi
@@ -334,15 +335,18 @@ pattern() {
 		local rhs1=$((V_get_error + V_insufficient + V_hold_total))
 		local rhs2=$((V_hold_201 + V_hold_409_seat_taken + V_hold_error))
 		local errsum=$((V_hold_5xx + V_hold_timeout + V_hold_conn + V_hold_unexpected))
-		local id1=holds id2=holds id3=holds
-		[ "$V_iter_started" = "$rhs1" ] || id1=FAILS
+		local rhs0=$((V_select_started + V_over_skipped))
+		local id0=holds id1=holds id2=holds id3=holds
+		[ "$V_iter_started" = "$rhs0" ] || id0=FAILS
+		[ "$V_select_started" = "$rhs1" ] || id1=FAILS
 		[ "$V_hold_total" = "$rhs2" ] || id2=FAILS
 		[ "$V_hold_error" = "$errsum" ] || id3=FAILS
-		sum "    iterations: planned=$PLANNED started=$V_iter_started finished=$V_iter_finished interrupted(started-finished)=$interrupted k6 interrupted=$kint exceptions=$V_iter_exception dropped_iterations=$V_dropped_iterations k6 iterations=$V_iterations"
+		sum "    iterations: planned=$PLANNED k6 started=$V_iter_started select_started=$V_select_started over_skipped=$V_over_skipped finished=$V_iter_finished interrupted(started-finished)=$interrupted k6 interrupted=$kint exceptions=$V_iter_exception dropped_iterations=$V_dropped_iterations k6 iterations=$V_iterations"
 		sum "    get: total=$V_get_total 200=$V_get_200 error=$V_get_error (timeout=$V_get_timeout conn=$V_get_conn 5xx=$V_get_5xx non200=$V_get_non200 body=$V_get_body)"
 		sum "    insufficient=$V_insufficient"
 		sum "    hold: total=$V_hold_total 201=$V_hold_201 409 SEAT_TAKEN=$V_hold_409_seat_taken error=$V_hold_error (5xx=$V_hold_5xx timeout=$V_hold_timeout conn=$V_hold_conn unexpected=$V_hold_unexpected [409 USER_LIMIT_EXCEEDED=$V_hold_unexpected_409_user_limit 409 other=$V_hold_unexpected_409_other 400=$V_hold_unexpected_400 404=$V_hold_unexpected_404 422=$V_hold_unexpected_422 other=$V_hold_unexpected_other])"
-		sum "    identity 1: started($V_iter_started) = get_error($V_get_error) + insufficient($V_insufficient) + hold_total($V_hold_total) = $rhs1 -> $id1"
+		sum "    identity 0: k6 started($V_iter_started) = select_started($V_select_started) + over_skipped($V_over_skipped) = $rhs0 -> $id0"
+		sum "    identity 1: select_started($V_select_started) = get_error($V_get_error) + insufficient($V_insufficient) + hold_total($V_hold_total) = $rhs1 -> $id1"
 		sum "    identity 2: hold_total($V_hold_total) = 201($V_hold_201) + SEAT_TAKEN($V_hold_409_seat_taken) + hold_error($V_hold_error) = $rhs2 -> $id2 (hold_error = 5xx+timeout+conn+unexpected = $errsum -> $id3)"
 		sum "    latency get 200: $(dur dur_get_200 "$s")"
 		sum "    latency hold 201: $(dur dur_hold_201 "$s")"
@@ -380,18 +384,19 @@ pattern() {
 	# 비교 성립 조건(실험 11 문서 3.4). 미충족이면 끝에 조건 미달로 표시하고 남은 패턴은 돈다.
 	why=""
 	if [ "$SUMOK" = yes ]; then
-		[ "$V_iter_started" = "$PLANNED" ] || why="$why started=$V_iter_started!=planned $PLANNED;"
+		[ "$V_select_started" = "$PLANNED" ] || why="$why select_started=$V_select_started!=planned $PLANNED;"
 		[ "$V_dropped_iterations" = 0 ] || why="$why dropped_iterations=$V_dropped_iterations;"
 		[ "$((V_iter_started - V_iter_finished))" = 0 ] || why="$why interrupted=$((V_iter_started - V_iter_finished));"
 		# k6 출력의 중단 수는 함께 적는 값이다. 줄이 없으면 기록만 하고(조건은 위의 started - finished로 본다), 숫자가 0이 아니면 미충족이다.
 		if isint "$kint" && [ "$kint" != 0 ]; then why="$why k6 interrupted=$kint;"; fi
+		[ "$id0" = holds ] || why="$why identity 0 fails;"
 		[ "$id1" = holds ] || why="$why identity 1 fails;"
 		{ [ "$id2" = holds ] && [ "$id3" = holds ]; } || why="$why identity 2 fails;"
 	else
 		why=" summary collection failed;"
 	fi
 	if [ -z "$why" ]; then
-		sum "    comparison conditions: met (started=planned, dropped 0, interrupted 0, identities hold, SQL exit 0 with both markers)"
+		sum "    comparison conditions: met (select_started=planned, identity 0 holds, dropped 0, interrupted 0, identities hold, SQL exit 0 with both markers)"
 	else
 		sum "    comparison conditions: NOT MET ->$why raw files kept; not used for the comparison of the two patterns"
 		UNMET="$UNMET $p"
@@ -420,7 +425,7 @@ case "$KIND" in
 	observe) sum "kind observe: the observation (values fixed in the script and in experiment 11 sections 1-5)" ;;
 	short) sum "kind short: short trial to check control flow and outputs; numbers are not results" ;;
 esac
-sum "conditions: patterns all -> car-A, train 1 (1,000 seats) observed, train 2 warmup (all, same rate), $SEATS seats per request, ${RATE}/s x ${DUR_S}s (constant-arrival-rate, planned $PLANNED), k6 VUs pre=$PRE max=$MAX, request timeout 60s, gracefulStop 90s, one user and request key per iteration (<run>-u/k-<iterationInTest>), no think time, no retry, no payment or cancel"
+sum "conditions: patterns all -> car-A, train 1 (1,000 seats) observed, train 2 warmup (all, same rate), $SEATS seats per request, ${RATE}/s x ${DUR_S}s (constant-arrival-rate, planned $PLANNED = cap on seat selections; k6 iterations with iterationInTest >= $PLANNED end before the seat query as over_skipped), k6 VUs pre=$PRE max=$MAX, request timeout 60s, gracefulStop 90s, one user and request key per iteration (<run>-u/k-<iterationInTest>), no think time, no retry, no payment or cancel"
 # k6를 가장 먼저 확인한다. 없거나 버전이 다르면 Docker와 DB를 건드리기 전에 멈춘다.
 K6_EXE=$(command -v k6 2>/dev/null)
 K6_VER_OUT=""

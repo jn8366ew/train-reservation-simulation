@@ -607,10 +607,11 @@
   - 기록: `./gradlew build`(두 모듈) 성공, 빌드 직후 집계한 루트 `:test` 22개 클래스·585개, 실패·오류·건너뜀 0. `ConcurrentHoldTest`의 반복 사례 7개 × 20회, L1 커밋·롤백, 1.3의 나머지 사례가 모두 통과했다. `git diff --stat e296064 -- src/main`은 비었다. `CLAUDE.md` 1절의 과도기 문장은 13단계를 닫을 때 정리한다.
 - [ ] 13-8 관측: 조건 확정(사용자 수, 속도, 요청당 좌석 수, 5분보다 짧은 실행 시간, 데이터베이스 이름을 실험 11 문서에 고정) → 스크립트 수정(`perf/reset.sql`, `perf/invariants.sql`, `perf/hold-creation.js`, `perf/run-all.sh`. `perf/invariants-redis.sql`과 `perf/redis-rebuild.sh`는 제거) → 소유자의 실행 → 기록
   - 완료 기준: 조건을 실행 전에 실험 11 문서에 고정했다. 두 패턴(전체 1,000석, 한 호차 50석)의 관측 묶음과 불변 조건 위반 0
-  - 상태: 진행 중(커밋 1: 조건 고정과 스크립트). 작업 지시는 [13-8 작업 지시](adr/13-8-work-instruction.md)다(2026-12-10 승인).
+  - 상태: 진행 중(커밋 1: 조건 고정과 스크립트, 반복 수 보정 커밋). 작업 지시는 [13-8 작업 지시](adr/13-8-work-instruction.md)다(2026-12-10 승인).
   - 기록: 조건을 [실험 11](experiments/11-seat-observation.md) 1~5절에 고정했다. 요청당 2석, 패턴마다 서로 다른 사용자 400명(초당 50회 × 8초), 전체 A~T와 한 호차 A, 열차 2 예열, 전체 → 한 호차, DB는 `perf-pg` 안의 새 DB `seat_obs`(`perf` DB 보존, 결정 10)다.
   - 기록: `perf/reset.sql`(DB 이름 확인부터 좌석 2,000행까지 한 트랜잭션, `reset-done`), `perf/invariants.sql`(공용 검사와 같은 질의 + 열차 1 집계, `invariants-done`·`tally-done`), `perf/hold-creation.js`(조회 → 범위 안 무작위 2석 → 선점, 반복·조회·선점 카운터와 두 대조식), `perf/run-all.sh`(`observe|short`, 옛 인자는 종료 코드 2)를 다시 썼다. `perf/invariants-redis.sql`, `perf/redis-rebuild.sh`, `perf/commit-loss-relay/`를 지웠다(원본은 `v1-quantity`). `perf/window.awk`는 그대로 둔다.
   - 기록: 소유자가 이 커밋에서 실험 11 문서 4절(첫 준비, 부하 전 SQL 확인, 짧은 시험, 관측)을 실행한다. 결과와 완료 표시는 출력 검토 뒤 커밋 2에 담는다.
+  - 기록: `9aab663`의 짧은 시험과 관측은 두 패턴 모두 조건 미달이었다. 사유는 k6가 시작한 반복이 예정 + 1(401, 21)이라는 것 하나이고, 위반 0, 예상 밖 응답 0, 두 대조식 성립이었다. 원자료(`20261210-132619-obs-short`, `20261210-133021-obs`)와 판정을 보존한다. 종료 경계에서의 추가 시작은 추론이다. 판정 안 C로 `iterationInTest` ≥ 예정 횟수인 반복을 조회 전에 끝내고(`over_skipped`), 대조식 0(`iter_started` = `select_started` + `over_skipped`)을 더하고, 비교 성립 조건을 `select_started` = 예정으로 바꿨다(실험 11 문서 3.5). 소유자가 보정 커밋에서 `short`(두 패턴 모두 `select_started=20`)를 통과시킨 뒤 `observe`를 돌린다. `short`가 미달이면 멈춘다.
 - [ ] 닫기: 실험 10·11 문서, 실험별 정리 문서에 1차(수량, tag)와 2차(좌석, main) 구분, ADR 0013 완료 기준 대조. 이 문서에 후속 범위(ADR 0013의 미정)는 하지 않는 것으로 적는다
   - 상태: 시작 전
 

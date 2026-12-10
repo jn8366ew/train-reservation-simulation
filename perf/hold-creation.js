@@ -1,7 +1,7 @@
 // 실험 11(13-8 관측)의 k6 스크립트. perf/run-all.sh가 환경 변수를 모두 넘긴다. 값과 근거는 실험 11 문서 3절, 기록 항목은 5.1에 있다.
 // Windows에서 직접 실행한다(k6 v2.4.0, ADR 0009).
 //
-// 한 반복 = 좌석 조회(GET /trains/{TRAIN}/seats) -> 범위 안의 AVAILABLE 좌석 모으기
+// 한 반복 = (iterationInTest가 예정 횟수 이상이면 조회 전에 끝내고 "초과 생략"으로 센다) -> 좌석 조회(GET /trains/{TRAIN}/seats) -> 범위 안의 AVAILABLE 좌석 모으기
 //   -> 2석 미만이면 "빈자리 부족"으로 끝 / 아니면 서로 다른 SEATS석을 균등하게 골라 선점(POST /trains/{TRAIN}/holds)
 // 생각 시간 없음, 충돌 뒤 재시도 없음, 결제와 취소 없음.
 // 반복마다 사용자와 요청 키가 다르다: <RUN>-u-<iterationInTest>, <RUN>-k-<iterationInTest>.
@@ -19,7 +19,10 @@ const DURATION_S = parseInt(__ENV.DURATION_S || '8', 10);
 const RUN = __ENV.RUN || 'run';
 const BASE = __ENV.BASE || 'http://127.0.0.1:18080';
 const OUT = __ENV.OUT || '.';
-// 예정 시작 횟수: 초당 시작 수 × 길이(초). run-all.sh가 실제 시작 수와 비교한다.
+// 예정 횟수: 초당 시작 수 × 길이(초). 좌석 선택을 시작하는 반복의 상한이다.
+// constant-arrival-rate는 시작 수가 정확히 이 값이라고 약속하지 않는다(문서는 "about"). 9aab663의 실행 8회 가운데 6회가 예정 + 1이었다.
+// 그래서 iterationInTest(시나리오 안에서 0부터 매기는 고유하고 순차적인 번호, k6 문서 k6/execution)가 이 값 이상인 반복은 조회 전에 끝낸다.
+// run-all.sh가 좌석 선택 시작 수를 이 값과 비교한다.
 const PLANNED = RATE * DURATION_S;
 
 if (RANGE !== 'all' && RANGE !== 'car-A') throw new Error(`RANGE must be all or car-A (got ${RANGE})`);
@@ -42,9 +45,12 @@ export const options = {
 };
 
 // 반복 수. 반복 첫 줄에서 시작을, 어느 갈래로든 끝나는 곳(finally)에서 끝을 센다.
+// iter_started(k6가 시작한 반복) = select_started(좌석 선택 시작) + over_skipped(예정 초과로 조회 전에 끝낸 반복)
 const iterStarted = new Counter('iter_started');
 const iterFinished = new Counter('iter_finished');
-// 스크립트 예외로 끝난 반복. 어느 결과 갈래에도 들지 않으므로 첫 대조식이 성립하지 않게 된다.
+const selectStarted = new Counter('select_started');
+const overSkipped = new Counter('over_skipped');
+// 스크립트 예외로 끝난 반복. 어느 결과 갈래에도 들지 않으므로 run-all.sh의 대조식 1(좌석 선택 시작 뒤의 예외)이나 대조식 0(그 앞의 예외)이 성립하지 않게 된다.
 const iterException = new Counter('iter_exception');
 
 // 좌석 조회. get_total = get_200 + get_error, get_error = 종류별 합.
@@ -176,6 +182,12 @@ export default function () {
   iterStarted.add(1);
   try {
     const i = exec.scenario.iterationInTest;
+    if (i >= PLANNED) {
+      // 예정 초과: 조회도 선점도 하지 않는다. 좌석 선택 시작으로 세지 않는다.
+      overSkipped.add(1);
+      return;
+    }
+    selectStarted.add(1);
     const g = http.get(`${BASE}/trains/${TRAIN}/seats`, { timeout: '60s', responseType: 'text', tags: { name: 'seats' } });
     getTotal.add(1);
     const free = g.status === 200 ? availableSeats(g) : null;
@@ -238,7 +250,7 @@ export function handleSummary(data) {
   const c = (name) => `${name}=${count(data, name)}`;
   const line = [
     `run=${RUN} train=${TRAIN} range=${RANGE} seats=${SEATS} rate=${RATE} duration_s=${DURATION_S} planned=${PLANNED}`,
-    [c('iter_started'), c('iter_finished'), c('iter_exception'), c('iterations'), c('dropped_iterations')].join(' '),
+    [c('iter_started'), c('select_started'), c('over_skipped'), c('iter_finished'), c('iter_exception'), c('iterations'), c('dropped_iterations')].join(' '),
     [c('get_total'), c('get_200'), c('get_error'), c('get_timeout'), c('get_conn'), c('get_5xx'), c('get_non200'), c('get_body')].join(' '),
     c('insufficient'),
     [c('hold_total'), c('hold_201'), c('hold_409_seat_taken'), c('hold_error'), c('hold_5xx'), c('hold_timeout'), c('hold_conn'), c('hold_unexpected')].join(' '),

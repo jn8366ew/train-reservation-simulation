@@ -95,6 +95,24 @@ class HoldCreationTest {
 	}
 
 	@Test
+	fun `12절 거절 사유 1 형식 - 한 자리만 더 잡을 수 있는 사용자가 형식에 맞지 않는 좌석 목록 A1과 A99를 요청하면 INVALID_SEATS다`() {
+		val train = newTrain(TEN_SEATS)
+		val existing = assertIs<HoldCreation.Created>(service.create(user, train.id!!, listOf("A7", "A8", "A9"), "k1")).hold
+
+		// 2석은 한도도 넘지만, 형식(1번)을 한도(5번)보다 먼저 본다.
+		val result = service.create(user, train.id!!, listOf("A1", "A99"), "k2")
+
+		assertEquals(HoldCreation.Rejected(HoldRejection.INVALID_SEATS), result)
+		assertEquals(null, holds.findByUserIdAndRequestKey(user, "k2"))
+		assertEquals(
+			listOf("A7", "A8", "A9").map { Link(it, existing.id!!, active = true) },
+			links(train, "A7", "A8", "A9"),
+		)
+		assertEquals(emptyList(), links(train, "A1").filter { it.active })
+		assertEquals(7, availableSeats(train))
+	}
+
+	@Test
 	fun `12절 거절 사유 4 좌석 존재 - 한 자리만 더 잡을 수 있는 사용자가 그 열차에 없는 좌석을 포함해 요청하면 INVALID_SEATS다`() {
 		val train = newTrain(listOf("A1", "A2", "A3", "F1"))
 		assertIs<HoldCreation.Created>(service.create(user, train.id!!, listOf("A1", "A2", "A3"), "k1"))

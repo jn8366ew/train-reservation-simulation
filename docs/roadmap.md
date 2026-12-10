@@ -599,9 +599,12 @@
   - 기록: 구현 전 실패(준비 단계: 단가 구조·도우미·I10·G1·기대값 두 함수 적용, 금액 계산과 좌석 가격은 이전 코드)는 584개 가운데 268개였다. 본문 단언만 0, `@AfterEach`의 I10만 261, 둘 다 7(G1 기대 80,000 실제 60,000, `PaymentTest.kt:92`·`HoldCreationTest.kt:68` 기대 100,000 실제 60,000, Q1·Q2 A호차 `price` 기대 50,000 실제 30,000, Q5·Q6 `amount` 기대 80,000 실제 60,000). I10 밖의 불변 조건 위반은 없었다. 공용 검사가 DB의 선점 전부를 보므로 선점을 만들지 않는 테스트(`SeatLayoutTest` 등)도 앞 테스트가 남긴 선점으로 I10에 걸렸다.
   - 기록: 구현 뒤 `./gradlew build`(두 모듈) 성공, 빌드 직후 집계한 루트 `:test` 22개 클래스·584개, 실패·오류·건너뜀 0. `git diff --exit-code 472fc2d -- …/payment`는 0으로 끝났다. `rg -n GradeUnitPrices src/test`는 결과가 없다. SQL 로그(`*PaymentTest*`, `SeatAndHoldQueryTest`)에서 잠금 구문 464줄이 모두 `hold` 대상이고 `train`을 잠근 문장은 0줄이다. 선점 생성의 읽기 문장 1이 `t.unit_price, t.first_class_unit_price`를 읽고, 좌석 조회는 한 문장(`select s.car, s.no, s.grade, t.unit_price, t.first_class_unit_price, exists(…)`)이다. 결제 쪽 문장 가운데 `seat`나 `train`을 읽는 것은 없다.
   - 기록: `:bootTestRun`에서 Flyway가 `6 - train first class unit price`를 적용했다. 경부선·호남선 모두 좌석 1,000개, 50,000이 250개(A~E호차), 30,000이 750개(F~T호차), A1 50,000(`FIRST`), F1 30,000(`STANDARD`). 경부선 A1·F1 선점은 201, `amount` 80,000이고 같은 요청 키의 재전송은 첫 응답과 같은 본문이다. 결제 시작은 200 `SUCCEEDED`, 단건 조회는 `CONFIRMED`, `amount` 80,000이다. PG에 간 80,000은 G1이 `mock_pg.payment`로 확인한다.
-- [ ] 13-7 완료 기준 대조: ADR 0013 완료 기준의 사례를 테스트와 하나씩 맞춰 본다. 새 테스트를 쓰는 단계가 아니고, 빠진 것이 있으면 채운다
+- [x] 13-7 완료 기준 대조: ADR 0013 완료 기준의 사례를 테스트와 하나씩 맞춰 본다. 새 테스트를 쓰는 단계가 아니고, 빠진 것이 있으면 채운다
   - 완료 기준: 완료 기준의 사례마다 대응하는 테스트가 있다. 공용 검사와 사례 테스트가 통과한다. 13-8은 이 대조 뒤에 시작한다
-  - 상태: 시작 전
+  - 상태: 완료(2026-12-10). 작업 지시는 [13-7 작업 지시](adr/13-7-work-instruction.md)다.
+  - 기록: ADR 0013 완료 기준 164~178행의 항목마다 근거(테스트 클래스·메서드와 핵심 단언, 공용 검사의 질의, 실험 10과 13-4a의 기록)를 작업 지시 1절에 맞췄다. 177행(실험 11의 관측)은 13-8 예정이다. 175행은 실험 10과 13-4a의 변형 기록을 근거로 쓰고 변형을 다시 돌리지 않았다. `72ae2b6` 뒤 `SeatHoldCreator.kt`·`Hold.kt`·`HoldService.kt`·마이그레이션의 전체 diff에서 보호 장치(`INSERT_LINKS`, `rejectAndRollback`, `lockUserTrain`, `V3`의 부분 고유 인덱스)는 바뀌지 않았다. 결제·복구 테스트의 `v1-quantity` 뒤 diff는 선점 입력, 열차 생성, 잔여 수 경로, `truncate` 대상, G1 추가뿐이다.
+  - 기록: 거절 사례 표 1행(`[A1, A99]`)의 기존 대응 테스트(`HoldCreationTest`의 형식 매개변수 사례)는 사용자의 보유 좌석이 0석이라, 형식 오류와 한도 초과가 함께 성립할 때 `INVALID_SEATS`가 앞서는지를 보지 못했다. `HoldCreationTest.kt:98`에 사례 하나를 더했다(A7·A8·A9를 가진 사용자의 새 요청 키 `[A1, A99]` → `INVALID_SEATS`, 새 키의 선점 0건, 기존 3석의 활성 연결 유지, A1의 활성 연결 0건, 잔여 7). 이미 있는 동작의 확인이라 실패 확인 단계는 두지 않았다. 기존 매개변수 6건은 그대로다.
+  - 기록: `./gradlew build`(두 모듈) 성공, 빌드 직후 집계한 루트 `:test` 22개 클래스·585개, 실패·오류·건너뜀 0. `ConcurrentHoldTest`의 반복 사례 7개 × 20회, L1 커밋·롤백, 1.3의 나머지 사례가 모두 통과했다. `git diff --stat e296064 -- src/main`은 비었다. `CLAUDE.md` 1절의 과도기 문장은 13단계를 닫을 때 정리한다.
 - [ ] 13-8 관측: 조건 확정(사용자 수, 속도, 요청당 좌석 수, 5분보다 짧은 실행 시간, 데이터베이스 이름을 실험 11 문서에 고정) → 스크립트 수정(`perf/reset.sql`, `perf/invariants.sql`, `perf/hold-creation.js`, `perf/run-all.sh`. `perf/invariants-redis.sql`과 `perf/redis-rebuild.sh`는 제거) → 소유자의 실행 → 기록
   - 완료 기준: 조건을 실행 전에 실험 11 문서에 고정했다. 두 패턴(전체 1,000석, 한 호차 50석)의 관측 묶음과 불변 조건 위반 0
   - 상태: 시작 전

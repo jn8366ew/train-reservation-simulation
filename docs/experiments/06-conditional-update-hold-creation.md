@@ -1,5 +1,7 @@
 # 실험 6. 조건부 UPDATE 방식이 목표 장면에 얼마나 다가가는가
 
+1차 · 수량 버전. 이 실험의 구현은 `v1-quantity` tag에 있다. 결과는 수량 재고 조건에서 유효하다.
+
 - 상태: 완료
 - 날짜: 2026-12-04
 - 기준: [ADR 0009](../adr/0009-conditional-update-hold-creation.md)의 "9단계의 측정"과 "완료 기준", [ADR 0008](../adr/0008-concurrency-branch-and-measurement.md)의 "갈래의 목표", [실험 5](05-hold-creation-throughput.md)

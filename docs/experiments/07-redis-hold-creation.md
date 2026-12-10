@@ -1,5 +1,7 @@
 # 실험 7. Redis 방식이 목표 장면을 받아내는가, 안전 조건을 채운 구현인가
 
+1차 · 수량 버전. 이 실험의 구현은 `v1-quantity` tag에 있다. 결과는 수량 재고 조건에서 유효하다.
+
 - 상태: 확정. 닫는 분류는 14절
 - 날짜: 2026-12-06
 - 기준: [ADR 0010](../adr/0010-redis-seat-stock.md)의 "완료 기준 (10단계)", "10단계의 측정", "한 번 확인하고 기록할 것", "SQL 로그로 확인할 것", [ADR 0008](../adr/0008-concurrency-branch-and-measurement.md)의 "갈래의 목표", [실험 6](06-conditional-update-hold-creation.md)

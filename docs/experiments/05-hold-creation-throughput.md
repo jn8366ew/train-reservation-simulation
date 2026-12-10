@@ -1,5 +1,7 @@
 # 실험 5. 선점 생성이 목표 장면을 받아내는가 (지금 방식)
 
+1차 · 수량 버전. 이 실험의 구현은 `v1-quantity` tag에 있다. 결과는 수량 재고 조건에서 유효하다.
+
 - 상태: 완료
 - 날짜: 2026-12-03
 - 기준: [ADR 0008](../adr/0008-concurrency-branch-and-measurement.md)의 "갈래의 목표"와 "8단계의 측정", [명세](../spec/reservation-core.md) 8절, 16절

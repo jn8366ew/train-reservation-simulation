@@ -1,5 +1,6 @@
 package com.example.trainreservation.hold
 
+import com.example.trainreservation.train.GradeUnitPrices
 import com.example.trainreservation.train.SeatGrade
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
 import org.springframework.stereotype.Component
@@ -24,26 +25,28 @@ class SeatHoldCreator(
 		// 판정 2: 기존 선점 판정을 열차·좌석 존재와 한도·점유보다 먼저 한다.
 		snapshot.existing?.let { return matchExisting(it.hold, it.seats, trainId, seats) }
 		// 판정 3: 쓰기 트랜잭션은 열차 없음을 판정하지 않는다. 없는 열차로 저장하면 외래 키 오류가 난다.
-		val unitPrice = snapshot.unitPrice ?: return HoldCreation.Rejected(HoldRejection.TRAIN_NOT_FOUND)
+		val unitPrices = snapshot.unitPrices ?: return HoldCreation.Rejected(HoldRejection.TRAIN_NOT_FOUND)
 		// 판정 4: 형식 검증에서 중복을 걸렀으므로 찾은 행 수만 비교하면 된다.
 		if (snapshot.seats.size != seats.size) return HoldCreation.Rejected(HoldRejection.INVALID_SEATS)
 		// 판정 5, 6은 쓰기 트랜잭션에서만 한다. 금액은 새 선점을 저장하는 경로에서만 계산한다.
-		// 13-6 전까지는 열차 단가 × 좌석 수다. 단가는 바뀌지 않아 락 없이 읽은 값을 쓴다(명세 2절).
-		return writes.create(userId, trainId, seats, snapshot.seats.map { it.id }, requestKey, amount = unitPrice * seats.size)
+		// 금액은 요청한 좌석의 등급별 단가 합이다(명세 8절 쓰기 2번). 판정 4를 통과했으므로 snapshot.seats가 요청한 좌석 전부다.
+		// 단가는 바뀌지 않아 락 없이 읽은 값을 쓴다(명세 2절).
+		val amount = snapshot.seats.sumOf { unitPrices.of(it.grade) }
+		return writes.create(userId, trainId, seats, snapshot.seats.map { it.id }, requestKey, amount = amount)
 	}
 }
 
 // 읽기 단계가 읽은 값. existing은 문장 1에서 만든 사본이고 영속성 컨텍스트에 붙어 있지 않다.
-// unitPrice가 null이면 열차가 없다. seats는 요청한 좌석 가운데 그 열차에 있는 것이고, 문장 2를 읽지 않았으면 비어 있다.
+// unitPrices가 null이면 열차가 없다. seats는 요청한 좌석 가운데 그 열차에 있는 것이고, 문장 2를 읽지 않았으면 비어 있다.
 class HoldCreationSnapshot(
 	val existing: ExistingHold?,
-	val unitPrice: Long?,
+	val unitPrices: GradeUnitPrices?,
 	val seats: List<SeatRow>,
 )
 
 class ExistingHold(val hold: Hold, val seats: List<SeatNumber>)
 
-// 명세 8절 판정 4에서 얻는 좌석의 id와 등급. 등급은 13-6의 금액 계산에서 쓴다.
+// 명세 8절 판정 4에서 얻는 좌석의 id와 등급. 등급은 금액 계산에서 그 좌석의 단가를 고르는 데 쓴다.
 class SeatRow(val id: Long, val grade: SeatGrade)
 
 @Component
@@ -58,14 +61,14 @@ class HoldCreationReads(
 		val first = jdbc.queryForObject(
 			EXISTING_AND_TRAIN,
 			mapOf("userId" to userId, "trainId" to trainId, "requestKey" to requestKey),
-		) { row, _ -> HoldCreationSnapshot(existingHold(row, userId, requestKey), row.getNullableLong("unit_price"), emptyList()) }!!
-		if (first.existing != null || first.unitPrice == null) return first
+		) { row, _ -> HoldCreationSnapshot(existingHold(row, userId, requestKey), unitPrices(row), emptyList()) }!!
+		if (first.existing != null || first.unitPrices == null) return first
 
 		val found = jdbc.query(
 			SEATS,
 			mapOf("trainId" to trainId, "numbers" to seats.map { it.toString() }),
 		) { row, _ -> SeatRow(row.getLong("id"), SeatGrade.valueOf(row.getString("grade"))) }
-		return HoldCreationSnapshot(existing = null, unitPrice = first.unitPrice, seats = found)
+		return HoldCreationSnapshot(existing = null, unitPrices = first.unitPrices, seats = found)
 	}
 
 	private companion object {
@@ -78,7 +81,7 @@ class HoldCreationReads(
 			select h.id as hold_id, h.train_id as hold_train_id, h.seats as hold_seats, h.amount as hold_amount, h.status as hold_status,
 			       h.expires_at as hold_expires_at, h.current_attempt_id as hold_current_attempt_id,
 			       array(select s.car || s.no from hold_seat hs join seat s on s.id = hs.seat_id where hs.hold_id = h.id) as hold_seat_numbers,
-			       t.unit_price
+			       t.unit_price, t.first_class_unit_price
 			from (select 1) as one
 			left join hold h on h.user_id = :userId and h.request_key = :requestKey
 			left join train t on t.id = :trainId
@@ -93,6 +96,10 @@ class HoldCreationReads(
 }
 
 private fun ResultSet.getNullableLong(column: String): Long? = getObject(column, java.lang.Long::class.java)?.toLong()
+
+// 읽기 단계 문장 1의 열차 단가 두 열. 열차가 없으면 왼쪽 조인이라 둘 다 null이다. 두 열 모두 not null이라 하나만 null인 경우는 없다.
+private fun unitPrices(row: ResultSet): GradeUnitPrices? =
+	row.getNullableLong("unit_price")?.let { standard -> GradeUnitPrices(standard, row.getLong("first_class_unit_price")) }
 
 // 읽기 단계 문장 1의 hold_ 열로 기존 선점의 사본과 그 좌석 번호를 만든다. 영속성 컨텍스트에 붙어 있지 않다.
 private fun existingHold(row: ResultSet, userId: String, requestKey: String): ExistingHold? =

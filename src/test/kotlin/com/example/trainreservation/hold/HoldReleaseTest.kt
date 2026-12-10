@@ -138,7 +138,7 @@ class HoldReleaseTest {
 		assertEquals(expectedLinks, linksOfA1(train))
 	}
 
-	private fun newTrain(): Train = saveTrainWithSeats(trains, jdbc, ALL_SEAT_NUMBERS.take(10), 50_000)
+	private fun newTrain(): Train = saveTrainWithSeats(trains, jdbc, ALL_SEAT_NUMBERS.take(10), unitPrice = 30_000, firstClassUnitPrice = 50_000)
 
 	private fun createHold(train: Train, userId: String, seats: List<String>, at: String): Hold {
 		clock.now = Instant.parse(at)

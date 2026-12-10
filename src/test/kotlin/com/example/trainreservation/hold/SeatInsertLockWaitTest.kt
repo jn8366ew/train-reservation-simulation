@@ -144,8 +144,8 @@ class SeatInsertLockWaitTest {
 		).use { insert ->
 			insert.setLong(1, train.id!!)
 			insert.setString(2, other)
-			// 금액은 1석의 단가다. 테스트 열차를 만든 값에서 가져온다.
-			insert.setLong(3, train.unitPrice)
+			// 금액은 특등 A1 한 석의 단가다(I10). 테스트 열차를 만든 값에서 가져온다.
+			insert.setLong(3, train.firstClassUnitPrice)
 			insert.setTimestamp(4, Timestamp.from(clock.instant().plus(Duration.ofMinutes(5))))
 			insert.setString(5, "k-holder")
 			insert.executeQuery().use { rows ->
@@ -184,7 +184,7 @@ class SeatInsertLockWaitTest {
 
 	private fun newTrain(): Train {
 		clock.now = Instant.parse("2026-12-01T10:00:00Z")
-		return saveTrainWithSeats(trains, jdbc, ALL_SEAT_NUMBERS.take(10), 50_000)
+		return saveTrainWithSeats(trains, jdbc, ALL_SEAT_NUMBERS.take(10), unitPrice = 30_000, firstClassUnitPrice = 50_000)
 	}
 
 	private companion object {

@@ -179,7 +179,8 @@ class SeatAndHoldQueryTest {
 
 	// A10을 넣어 좌석 순서가 숫자 순(A2가 A10보다 앞)인지 본다. A~E호차는 특등, F~T호차는 일반이다(명세 1절).
 	private fun newTrain(): Train =
-		saveTrainWithSeats(trains, jdbc, listOf("A1", "A2", "A3", "A4", "A10", "F1", "F2", "F3", "F4", "F5"), UNIT_PRICE)
+		saveTrainWithSeats(trains, jdbc, listOf("A1", "A2", "A3", "A4", "A10", "F1", "F2", "F3", "F4", "F5"),
+			unitPrice = STANDARD_UNIT_PRICE, firstClassUnitPrice = FIRST_CLASS_UNIT_PRICE)
 
 	private fun createHold(train: Train, seats: List<String>): Created {
 		val requestKey = "key-" + UUID.randomUUID()
@@ -193,24 +194,27 @@ class SeatAndHoldQueryTest {
 		return Created(node.get("holdId").asLong(), body, node.get("expiresAt").asString(), requestKey)
 	}
 
-	// 기대 본문은 명세에서 계산한다. 13-6 전에는 두 등급 모두 그 열차의 단가다. 순서는 호차 → 번호의 숫자 오름차순이다.
+	// 기대 본문은 명세에서 계산한다. 가격은 좌석 등급의 단가다(A호차 특등 50,000원, F호차 일반 30,000원, 명세 13절). 순서는 호차 → 번호의 숫자 오름차순이다.
 	private fun seatsJson(train: Train, unavailable: Set<String>): String {
 		val seats = listOf("A1", "A2", "A3", "A4", "A10", "F1", "F2", "F3", "F4", "F5").joinToString(", ") { seat ->
 			val grade = if (seat.startsWith("A")) "FIRST" else "STANDARD"
+			val price = if (seat.startsWith("A")) FIRST_CLASS_UNIT_PRICE else STANDARD_UNIT_PRICE
 			val status = if (seat in unavailable) "UNAVAILABLE" else "AVAILABLE"
-			"""{"seat": "$seat", "grade": "$grade", "price": $UNIT_PRICE, "status": "$status"}"""
+			"""{"seat": "$seat", "grade": "$grade", "price": $price, "status": "$status"}"""
 		}
 		return """{"trainId": ${train.id}, "seats": [$seats]}"""
 	}
 
-	// 좌석 A1·F1의 선점. 금액은 단가 × 좌석 수(명세 13절, 13-6 전)이고 생성 때 저장된 값이다.
+	// 좌석 A1·F1의 선점. 금액은 두 좌석의 등급별 단가 합(특등 50,000원 + 일반 30,000원 = 80,000원, 명세 13절)이고 생성 때 저장된 값이다.
 	private fun holdJson(train: Train, created: Created, status: String): String =
 		"""
-		{"holdId": ${created.holdId}, "trainId": ${train.id}, "seats": ["A1", "F1"], "amount": ${UNIT_PRICE * 2},
+		{"holdId": ${created.holdId}, "trainId": ${train.id}, "seats": ["A1", "F1"], "amount": ${FIRST_CLASS_UNIT_PRICE + STANDARD_UNIT_PRICE},
 		 "status": "$status", "expiresAt": "${created.expiresAt}"}
 		""".trimIndent()
 
 	companion object {
-		private const val UNIT_PRICE = 50_000L
+		// 명세 13절 등급별 단가.
+		private const val STANDARD_UNIT_PRICE = 30_000L
+		private const val FIRST_CLASS_UNIT_PRICE = 50_000L
 	}
 }

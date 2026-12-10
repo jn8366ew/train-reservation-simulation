@@ -45,7 +45,8 @@ class RestartRecoveryTest {
 					ctx.getBean(TrainRepository::class.java),
 					ctx.getBean(JdbcTemplate::class.java),
 					ALL_SEAT_NUMBERS.take(10),
-					50_000,
+					unitPrice = 30_000,
+					firstClassUnitPrice = 50_000,
 				)
 				val hold = assertIs<HoldCreation.Created>(
 					ctx.getBean(HoldService::class.java).create(user, train.id!!, listOf("A1", "A2"), requestKey = "hold-1"),

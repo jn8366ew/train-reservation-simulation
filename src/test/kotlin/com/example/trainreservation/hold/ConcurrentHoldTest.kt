@@ -191,10 +191,10 @@ class ConcurrentHoldTest {
 	}
 
 	// 100석: A1~A50, B1~B50
-	private fun newTrain(): Train = saveTrainWithSeats(trains, jdbc, ALL_SEAT_NUMBERS.take(100), 50_000)
+	private fun newTrain(): Train = saveTrainWithSeats(trains, jdbc, ALL_SEAT_NUMBERS.take(100), unitPrice = 30_000, firstClassUnitPrice = 50_000)
 
 	// 10석: A1~A10
-	private fun newSeatTrain(): Train = saveTrainWithSeats(trains, jdbc, ALL_SEAT_NUMBERS.take(10), 50_000)
+	private fun newSeatTrain(): Train = saveTrainWithSeats(trains, jdbc, ALL_SEAT_NUMBERS.take(10), unitPrice = 30_000, firstClassUnitPrice = 50_000)
 
 	private fun newUser(): String = "user-" + UUID.randomUUID()
 

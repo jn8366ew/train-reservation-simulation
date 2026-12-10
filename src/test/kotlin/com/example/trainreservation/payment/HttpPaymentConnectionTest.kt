@@ -73,7 +73,7 @@ class HttpPaymentConnectionTest {
 		val control = HttpPgTestControl(properties.baseUrl, jsonMapper)
 		// 결과 지정과 장애 설정은 전역이고 HTTP 계약 테스트와 같은 모의 PG를 쓴다. 다른 테스트의 뒷정리에 기대지 않게 기본값으로 맞춘다.
 		control.reset()
-		val train = saveTrainWithSeats(trains, jdbc, ALL_SEAT_NUMBERS.take(10), 50_000)
+		val train = saveTrainWithSeats(trains, jdbc, ALL_SEAT_NUMBERS.take(10), unitPrice = 30_000, firstClassUnitPrice = 50_000)
 		clock.now = Instant.parse("2026-12-01T10:00:00Z")
 		val hold = assertIs<HoldCreation.Created>(holdService.create(user, train.id!!, listOf("A1", "A2"), "key-" + UUID.randomUUID())).hold
 

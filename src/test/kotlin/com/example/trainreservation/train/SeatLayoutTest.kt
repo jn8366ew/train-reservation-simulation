@@ -38,7 +38,7 @@ class SeatLayoutTest {
 
 	@Test
 	fun `12절 좌석 구성 - 1,000석 열차를 초기 데이터로 넣으면 좌석 행 수 1,000, 특등 250석, 일반 750석`() {
-		val train = saveTrainWithSeats(trains, jdbc, ALL_SEAT_NUMBERS, unitPrice = 59_800)
+		val train = saveTrainWithSeats(trains, jdbc, ALL_SEAT_NUMBERS, unitPrice = 30_000, firstClassUnitPrice = 50_000)
 
 		val countsByGrade = jdbc.query(
 			"select grade, count(*) from seat where train_id = ? group by grade",

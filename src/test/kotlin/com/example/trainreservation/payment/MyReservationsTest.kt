@@ -58,7 +58,7 @@ class MyReservationsTest {
 	@Test
 	fun `4절 허용하지 않는 것 - 내 예약 조회는 다른 사용자의 예약을 돌려주지 않는다`() {
 		clock.now = Instant.parse("2026-12-01T10:00:00Z")
-		val train = saveTrainWithSeats(trains, jdbc, ALL_SEAT_NUMBERS.take(10), 50_000)
+		val train = saveTrainWithSeats(trains, jdbc, ALL_SEAT_NUMBERS.take(10), unitPrice = 30_000, firstClassUnitPrice = 50_000)
 		val userA = "user-" + UUID.randomUUID()
 		val userB = "user-" + UUID.randomUUID()
 		val holdA = reserve(userA, train, listOf("A1", "A2"))

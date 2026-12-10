@@ -64,7 +64,7 @@ class HoldCreationTest {
 		assertEquals(listOf("A1", "A2"), result.seats.map { it.toString() })
 		assertEquals(HoldStatus.ACTIVE, hold.status)
 		assertEquals(2, hold.seats)
-		// 단가 50,000원 × 2석. 등급별 계산은 13-6이다.
+		// 특등 A1·A2의 금액: 특등 단가 50,000원 × 2석 = 100,000원(명세 13절).
 		assertEquals(100_000, hold.amount)
 		assertEquals(Instant.parse("2026-12-01T10:05:00Z"), hold.expiresAt)
 		assertEquals(listOf(true, true), links(train, "A1", "A2").map { it.active })
@@ -204,7 +204,7 @@ class HoldCreationTest {
 		assertEquals(0, availableSeats(trainB))
 	}
 
-	private fun newTrain(seatNumbers: List<String>): Train = saveTrainWithSeats(trains, jdbc, seatNumbers, 50_000)
+	private fun newTrain(seatNumbers: List<String>): Train = saveTrainWithSeats(trains, jdbc, seatNumbers, unitPrice = 30_000, firstClassUnitPrice = 50_000)
 
 	private fun otherUser(): String = "user-" + UUID.randomUUID()
 

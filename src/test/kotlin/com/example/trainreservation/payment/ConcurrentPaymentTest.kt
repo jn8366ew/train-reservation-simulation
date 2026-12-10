@@ -197,7 +197,7 @@ class ConcurrentPaymentTest {
 	// 선점은 운영 경로로 만든다. 만료 시각은 돌려받은 선점에서 읽고 설정값을 테스트에 다시 적지 않는다(실험 3 문서 3절).
 	private fun newHold(): Pair<Train, Hold> {
 		clock.now = Instant.parse("2026-12-01T10:00:00Z")
-		val train = saveTrainWithSeats(trains, jdbc, ALL_SEAT_NUMBERS.take(100), 50_000)
+		val train = saveTrainWithSeats(trains, jdbc, ALL_SEAT_NUMBERS.take(100), unitPrice = 30_000, firstClassUnitPrice = 50_000)
 		val hold = assertIs<HoldCreation.Created>(holdService.create(user, train.id!!, listOf("A1", "A2"), requestKey = "hold-1")).hold
 		return train to hold
 	}

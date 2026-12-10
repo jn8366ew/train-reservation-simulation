@@ -34,6 +34,7 @@ class InvariantCheck(
 			addAll(query("I6", I6))
 			if (checkI8) addAll(query("I8", I8))
 			addAll(query("I9", I9))
+			addAll(query("I10", I10))
 		}
 		if (violations.isNotEmpty()) fail("불변 조건 위반:\n" + violations.joinToString("\n"))
 	}
@@ -111,6 +112,20 @@ class InvariantCheck(
 			union all
 			select 'hold ' || hold_id || ', key ' || request_key from payment_attempt
 			group by hold_id, request_key having count(*) > 1
+		"""
+
+		// 명세 6절 I10. 저장된 금액과 그 선점에 연결된 모든 좌석의 등급별 단가 합을 대조한다.
+		// 상태와 무관하다. 반환 뒤에도 좌석 연결이 남으므로(I1 (다)) 활성 여부로 거르지 않는다.
+		// 등급 값의 유효성은 V3의 CHECK가 보장한다(I11). case에 else를 두지 않아 두 등급 밖의 값에 단가를 지어내지 않는다.
+		const val I10 = """
+			select 'hold ' || h.id from hold h
+			join train t on t.id = h.train_id
+			where h.amount <> (
+			    select coalesce(sum(case s.grade when 'FIRST' then t.first_class_unit_price
+			                                     when 'STANDARD' then t.unit_price end), 0)
+			    from hold_seat hs join seat s on s.id = hs.seat_id
+			    where hs.hold_id = h.id
+			)
 		"""
 	}
 }

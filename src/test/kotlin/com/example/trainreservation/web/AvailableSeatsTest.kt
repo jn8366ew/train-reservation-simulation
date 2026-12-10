@@ -45,7 +45,7 @@ class AvailableSeatsTest {
 
 	@Test
 	fun `2절 잔여 좌석 조회, 16절 - 있는 열차는 200과 열차 ID, 판매 가능 수량을 돌려준다`() {
-		val train = saveTrainWithSeats(trains, jdbc, ALL_SEAT_NUMBERS.take(10), 50_000)
+		val train = saveTrainWithSeats(trains, jdbc, ALL_SEAT_NUMBERS.take(10), unitPrice = 30_000, firstClassUnitPrice = 50_000)
 		// 판매 가능 수량이 총 좌석과 달라야 어느 값을 돌려주는지 가릴 수 있다.
 		mvc.post("/trains/${train.id}/holds") {
 			header(USER_ID_HEADER, "user-" + UUID.randomUUID())

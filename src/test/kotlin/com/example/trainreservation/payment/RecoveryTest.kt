@@ -233,7 +233,7 @@ class RecoveryTest {
 
 	private fun newHold(): Pair<Train, Hold> {
 		clock.now = Instant.parse("2026-12-01T10:00:00Z")
-		val train = saveTrainWithSeats(trains, jdbc, ALL_SEAT_NUMBERS.take(10), 50_000)
+		val train = saveTrainWithSeats(trains, jdbc, ALL_SEAT_NUMBERS.take(10), unitPrice = 30_000, firstClassUnitPrice = 50_000)
 		val hold = assertIs<HoldCreation.Created>(holdService.create(user, train.id!!, listOf("A1", "A2"), requestKey = "hold-1")).hold
 		return train to hold
 	}

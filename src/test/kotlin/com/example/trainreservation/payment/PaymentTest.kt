@@ -28,7 +28,8 @@ import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
-// 테스트마다 전용 열차와 사용자를 만든다. 단가 50,000원, 선점 2석이다.
+// 테스트마다 전용 열차와 사용자를 만든다. 기존 사례의 열차는 특등 A1~A10(특등 50,000원)이고 특등 A1·A2를 선점한다.
+// 혼합 등급 사례(명세 12절)의 열차는 특등 A1과 일반 F1(일반 30,000원, 특등 50,000원)이고 두 좌석을 함께 선점한다.
 @Import(
 	TestcontainersConfiguration::class,
 	TestClockConfiguration::class,
@@ -200,7 +201,29 @@ class PaymentTest {
 		assertEquals(1, fake.approvalCount(started.attemptId))
 	}
 
-	private fun newTrain(): Train = saveTrainWithSeats(trains, jdbc, ALL_SEAT_NUMBERS.take(10), 50_000)
+	@Test
+	fun `12절 혼합 등급의 금액 - 특등 A1과 일반 F1을 한 선점으로 잡고 결제하면 선점 금액과 PG 결제 금액이 80,000원이다`() {
+		// 명세 13절: 일반석 30,000원, 특등석 50,000원. A1은 특등, F1은 일반이다(명세 1절).
+		val train = saveTrainWithSeats(trains, jdbc, listOf("A1", "F1"), unitPrice = 30_000, firstClassUnitPrice = 50_000)
+		clock.now = Instant.parse("2026-12-01T10:00:00Z")
+		val hold = assertIs<HoldCreation.Created>(holdService.create(user, train.id!!, listOf("A1", "F1"), "key-" + UUID.randomUUID())).hold
+
+		val result = payments.start(user, hold.id!!, "pay-1")
+
+		assertEquals(PaymentOutcome.Confirmed, result)
+		assertEquals(80_000, reload(hold).amount)
+		val attempt = attempts.findByHoldId(hold.id!!).single()
+		assertEquals(80_000, attempt.amount)
+		// PG에 보낸 금액은 가짜 PG가 받은 요청을 저장한 행에서 읽는다. 시도의 금액만으로는 PG에 간 값을 알 수 없다.
+		val pgAmount = jdbc.queryForObject(
+			"select amount from mock_pg.payment where idempotency_key = ?", Long::class.java, attempt.pgIdempotencyKey,
+		)
+		assertEquals(80_000, pgAmount)
+		assertEquals(HoldStatus.CONFIRMED, reload(hold).status)
+		assertNotNull(reservations.findByHoldId(hold.id!!))
+	}
+
+	private fun newTrain(): Train = saveTrainWithSeats(trains, jdbc, ALL_SEAT_NUMBERS.take(10), unitPrice = 30_000, firstClassUnitPrice = 50_000)
 
 	private fun createHold(train: Train): Hold {
 		clock.now = Instant.parse("2026-12-01T10:00:00Z")

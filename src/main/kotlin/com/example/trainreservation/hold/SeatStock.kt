@@ -34,7 +34,7 @@ class HoldSeatStock(
 		jdbc.update("update hold_seat set active = false where hold_id = :holdId and active", mapOf("holdId" to hold.id!!))
 	}
 
-	// 명세 8절 잔여 수: 총 좌석 수에서 그 열차의 활성 좌석 연결 수를 뺀다. 열차 행의 available_seats는 읽지 않는다.
+	// 명세 8절 잔여 수: 총 좌석 수에서 그 열차의 활성 좌석 연결 수를 뺀다.
 	override fun available(trainId: Long): Int? =
 		jdbc.query(
 			"""
@@ -46,7 +46,7 @@ class HoldSeatStock(
 		) { row, _ -> row.getInt("available") }.singleOrNull()
 
 	// 명세 16절: 활성 좌석 연결이 있는 좌석이 UNAVAILABLE이다. 선점 상태와 점유자는 보지 않는다.
-	// 좌석 목록과 점유 여부를 한 문장으로 읽어 한 스냅샷에서 나오게 한다. 열차 행을 잠그지 않고 available_seats를 읽지 않는다.
+	// 좌석 목록과 점유 여부를 한 문장으로 읽어 한 스냅샷에서 나오게 한다. 열차 행을 잠그지 않는다.
 	// 가격은 열차 단가다. 13-6에서 등급별 단가로 바꾸는 곳은 이 문장이다.
 	// 왼쪽 조인이라 열차가 있으면 행이 하나 이상이고, 좌석이 없으면 좌석 열이 null인 행 하나가 나온다.
 	override fun seats(trainId: Long): List<SeatView>? {

@@ -1,0 +1,150 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1580 824" width="1580" height="824" role="img"><title>좌석 지정 모델 ERD</title><rect width="100%" height="100%" fill="#ffffff" />
+<polyline points="30,50 450,50 450,252 30,252 30,50" stroke="#202933" stroke-width="2.1" stroke-linejoin="round" fill="none" />
+<text x="240.0" y="86.5" font-family="Malgun Gothic,Arial,sans-serif" font-size="26" font-weight="700" text-anchor="middle" fill="#151a21">train</text>
+<polyline points="30,104 450,104" stroke="#39434d" stroke-width="1.8" stroke-linejoin="round" fill="none" />
+<text x="44" y="129.75" font-family="Malgun Gothic,Arial,sans-serif" font-size="19" font-weight="400" text-anchor="start" fill="#151a21">id</text>
+<text x="271" y="127.0" font-family="Malgun Gothic,Arial,sans-serif" font-size="17" font-weight="400" text-anchor="start" fill="#303842">bigint</text>
+<text x="437" y="128.25" font-family="Malgun Gothic,Arial,sans-serif" font-size="16" font-weight="700" text-anchor="end" fill="#202933">PK</text>
+<polyline points="31,141 449,141" stroke="#c5cbd0" stroke-width="1" stroke-linejoin="round" fill="none" />
+<text x="44" y="165.5" font-family="Malgun Gothic,Arial,sans-serif" font-size="19" font-weight="400" text-anchor="start" fill="#151a21">total_seats</text>
+<text x="271" y="163.75" font-family="Malgun Gothic,Arial,sans-serif" font-size="17" font-weight="400" text-anchor="start" fill="#303842">integer</text>
+<text x="437" y="159.5" font-family="Malgun Gothic,Arial,sans-serif" font-size="16" font-weight="700" text-anchor="end" fill="#202933" />
+<polyline points="31,178 449,178" stroke="#c5cbd0" stroke-width="1" stroke-linejoin="round" fill="none" />
+<text x="44" y="201.25" font-family="Malgun Gothic,Arial,sans-serif" font-size="19" font-weight="400" text-anchor="start" fill="#151a21">unit_price</text>
+<text x="271" y="201.0" font-family="Malgun Gothic,Arial,sans-serif" font-size="17" font-weight="400" text-anchor="start" fill="#303842">bigint</text>
+<text x="437" y="196.5" font-family="Malgun Gothic,Arial,sans-serif" font-size="16" font-weight="700" text-anchor="end" fill="#202933" />
+<polyline points="31,215 449,215" stroke="#c5cbd0" stroke-width="1" stroke-linejoin="round" fill="none" />
+<text x="44" y="238.5" font-family="Malgun Gothic,Arial,sans-serif" font-size="19" font-weight="400" text-anchor="start" fill="#151a21">first_class_unit_price</text>
+<text x="271" y="238.0" font-family="Malgun Gothic,Arial,sans-serif" font-size="17" font-weight="400" text-anchor="start" fill="#303842">bigint</text>
+<text x="437" y="233.5" font-family="Malgun Gothic,Arial,sans-serif" font-size="16" font-weight="700" text-anchor="end" fill="#202933" />
+<polyline points="580,31 1000,31 1000,270 580,270 580,31" stroke="#202933" stroke-width="2.1" stroke-linejoin="round" fill="none" />
+<text x="790.0" y="66.5" font-family="Malgun Gothic,Arial,sans-serif" font-size="26" font-weight="700" text-anchor="middle" fill="#151a21">seat</text>
+<polyline points="580,85 1000,85" stroke="#39434d" stroke-width="1.8" stroke-linejoin="round" fill="none" />
+<text x="594" y="110.75" font-family="Malgun Gothic,Arial,sans-serif" font-size="19" font-weight="400" text-anchor="start" fill="#151a21">id</text>
+<text x="821" y="108.0" font-family="Malgun Gothic,Arial,sans-serif" font-size="17" font-weight="400" text-anchor="start" fill="#303842">bigint</text>
+<text x="987" y="109.25" font-family="Malgun Gothic,Arial,sans-serif" font-size="16" font-weight="700" text-anchor="end" fill="#202933">PK</text>
+<polyline points="581,122 999,122" stroke="#c5cbd0" stroke-width="1" stroke-linejoin="round" fill="none" />
+<text x="594" y="146.5" font-family="Malgun Gothic,Arial,sans-serif" font-size="19" font-weight="400" text-anchor="start" fill="#151a21">train_id</text>
+<text x="821" y="145.0" font-family="Malgun Gothic,Arial,sans-serif" font-size="17" font-weight="400" text-anchor="start" fill="#303842">bigint</text>
+<text x="987" y="146.25" font-family="Malgun Gothic,Arial,sans-serif" font-size="16" font-weight="700" text-anchor="end" fill="#202933">FK</text>
+<polyline points="581,159 999,159" stroke="#c5cbd0" stroke-width="1" stroke-linejoin="round" fill="none" />
+<text x="594" y="182.5" font-family="Malgun Gothic,Arial,sans-serif" font-size="19" font-weight="400" text-anchor="start" fill="#151a21">car</text>
+<text x="821" y="184.0" font-family="Malgun Gothic,Arial,sans-serif" font-size="17" font-weight="400" text-anchor="start" fill="#303842">varchar</text>
+<text x="987" y="177.5" font-family="Malgun Gothic,Arial,sans-serif" font-size="16" font-weight="700" text-anchor="end" fill="#202933" />
+<polyline points="581,196 999,196" stroke="#c5cbd0" stroke-width="1" stroke-linejoin="round" fill="none" />
+<text x="594" y="219.5" font-family="Malgun Gothic,Arial,sans-serif" font-size="19" font-weight="400" text-anchor="start" fill="#151a21">no</text>
+<text x="821" y="218.75" font-family="Malgun Gothic,Arial,sans-serif" font-size="17" font-weight="400" text-anchor="start" fill="#303842">integer</text>
+<text x="987" y="214.5" font-family="Malgun Gothic,Arial,sans-serif" font-size="16" font-weight="700" text-anchor="end" fill="#202933" />
+<polyline points="581,233 999,233" stroke="#c5cbd0" stroke-width="1" stroke-linejoin="round" fill="none" />
+<text x="594" y="256.5" font-family="Malgun Gothic,Arial,sans-serif" font-size="19" font-weight="400" text-anchor="start" fill="#151a21">grade</text>
+<text x="821" y="258.0" font-family="Malgun Gothic,Arial,sans-serif" font-size="17" font-weight="400" text-anchor="start" fill="#303842">varchar</text>
+<text x="987" y="251.5" font-family="Malgun Gothic,Arial,sans-serif" font-size="16" font-weight="700" text-anchor="end" fill="#202933" />
+<polyline points="1130,68 1550,68 1550,233 1130,233 1130,68" stroke="#202933" stroke-width="2.1" stroke-linejoin="round" fill="none" />
+<text x="1340.0" y="102.5" font-family="Malgun Gothic,Arial,sans-serif" font-size="26" font-weight="700" text-anchor="middle" fill="#151a21">hold_seat</text>
+<polyline points="1130,122 1550,122" stroke="#39434d" stroke-width="1.8" stroke-linejoin="round" fill="none" />
+<text x="1144" y="146.5" font-family="Malgun Gothic,Arial,sans-serif" font-size="19" font-weight="400" text-anchor="start" fill="#151a21">hold_id</text>
+<text x="1371" y="145.0" font-family="Malgun Gothic,Arial,sans-serif" font-size="17" font-weight="400" text-anchor="start" fill="#303842">bigint</text>
+<text x="1537" y="145.25" font-family="Malgun Gothic,Arial,sans-serif" font-size="16" font-weight="700" text-anchor="end" fill="#202933">PK, FK</text>
+<polyline points="1131,159 1549,159" stroke="#c5cbd0" stroke-width="1" stroke-linejoin="round" fill="none" />
+<text x="1144" y="183.5" font-family="Malgun Gothic,Arial,sans-serif" font-size="19" font-weight="400" text-anchor="start" fill="#151a21">seat_id</text>
+<text x="1371" y="182.0" font-family="Malgun Gothic,Arial,sans-serif" font-size="17" font-weight="400" text-anchor="start" fill="#303842">bigint</text>
+<text x="1537" y="182.25" font-family="Malgun Gothic,Arial,sans-serif" font-size="16" font-weight="700" text-anchor="end" fill="#202933">PK, FK</text>
+<polyline points="1131,196 1549,196" stroke="#c5cbd0" stroke-width="1" stroke-linejoin="round" fill="none" />
+<text x="1144" y="221.5" font-family="Malgun Gothic,Arial,sans-serif" font-size="19" font-weight="400" text-anchor="start" fill="#151a21">active</text>
+<text x="1371" y="221.0" font-family="Malgun Gothic,Arial,sans-serif" font-size="17" font-weight="400" text-anchor="start" fill="#303842">boolean</text>
+<text x="1537" y="214.5" font-family="Malgun Gothic,Arial,sans-serif" font-size="16" font-weight="700" text-anchor="end" fill="#202933" />
+<polyline points="30,521 450,521 450,686 30,686 30,521" stroke="#202933" stroke-width="2.1" stroke-linejoin="round" fill="none" />
+<text x="240.0" y="557.5" font-family="Malgun Gothic,Arial,sans-serif" font-size="26" font-weight="700" text-anchor="middle" fill="#151a21">reservation</text>
+<polyline points="30,575 450,575" stroke="#39434d" stroke-width="1.8" stroke-linejoin="round" fill="none" />
+<text x="44" y="600.75" font-family="Malgun Gothic,Arial,sans-serif" font-size="19" font-weight="400" text-anchor="start" fill="#151a21">id</text>
+<text x="271" y="598.0" font-family="Malgun Gothic,Arial,sans-serif" font-size="17" font-weight="400" text-anchor="start" fill="#303842">bigint</text>
+<text x="437" y="599.25" font-family="Malgun Gothic,Arial,sans-serif" font-size="16" font-weight="700" text-anchor="end" fill="#202933">PK</text>
+<polyline points="31,612 449,612" stroke="#c5cbd0" stroke-width="1" stroke-linejoin="round" fill="none" />
+<text x="44" y="636.5" font-family="Malgun Gothic,Arial,sans-serif" font-size="19" font-weight="400" text-anchor="start" fill="#151a21">hold_id</text>
+<text x="271" y="635.0" font-family="Malgun Gothic,Arial,sans-serif" font-size="17" font-weight="400" text-anchor="start" fill="#303842">bigint</text>
+<text x="437" y="635.25" font-family="Malgun Gothic,Arial,sans-serif" font-size="16" font-weight="700" text-anchor="end" fill="#202933">FK, UK</text>
+<polyline points="31,649 449,649" stroke="#c5cbd0" stroke-width="1" stroke-linejoin="round" fill="none" />
+<text x="44" y="673.5" font-family="Malgun Gothic,Arial,sans-serif" font-size="19" font-weight="400" text-anchor="start" fill="#151a21">created_at</text>
+<text x="271" y="671.75" font-family="Malgun Gothic,Arial,sans-serif" font-size="17" font-weight="400" text-anchor="start" fill="#303842">timestamptz</text>
+<text x="437" y="667.5" font-family="Malgun Gothic,Arial,sans-serif" font-size="16" font-weight="700" text-anchor="end" fill="#202933" />
+<polyline points="580,405 1000,405 1000,792 580,792 580,405" stroke="#202933" stroke-width="2.1" stroke-linejoin="round" fill="none" />
+<text x="790.0" y="441.5" font-family="Malgun Gothic,Arial,sans-serif" font-size="26" font-weight="700" text-anchor="middle" fill="#151a21">hold</text>
+<polyline points="580,459 1000,459" stroke="#39434d" stroke-width="1.8" stroke-linejoin="round" fill="none" />
+<text x="594" y="484.75" font-family="Malgun Gothic,Arial,sans-serif" font-size="19" font-weight="400" text-anchor="start" fill="#151a21">id</text>
+<text x="821" y="482.0" font-family="Malgun Gothic,Arial,sans-serif" font-size="17" font-weight="400" text-anchor="start" fill="#303842">bigint</text>
+<text x="987" y="483.25" font-family="Malgun Gothic,Arial,sans-serif" font-size="16" font-weight="700" text-anchor="end" fill="#202933">PK</text>
+<polyline points="581,496 999,496" stroke="#c5cbd0" stroke-width="1" stroke-linejoin="round" fill="none" />
+<text x="594" y="520.5" font-family="Malgun Gothic,Arial,sans-serif" font-size="19" font-weight="400" text-anchor="start" fill="#151a21">train_id</text>
+<text x="821" y="519.0" font-family="Malgun Gothic,Arial,sans-serif" font-size="17" font-weight="400" text-anchor="start" fill="#303842">bigint</text>
+<text x="987" y="520.25" font-family="Malgun Gothic,Arial,sans-serif" font-size="16" font-weight="700" text-anchor="end" fill="#202933">FK</text>
+<polyline points="581,533 999,533" stroke="#c5cbd0" stroke-width="1" stroke-linejoin="round" fill="none" />
+<text x="594" y="557.5" font-family="Malgun Gothic,Arial,sans-serif" font-size="19" font-weight="400" text-anchor="start" fill="#151a21">user_id</text>
+<text x="821" y="558.0" font-family="Malgun Gothic,Arial,sans-serif" font-size="17" font-weight="400" text-anchor="start" fill="#303842">varchar</text>
+<text x="987" y="551.5" font-family="Malgun Gothic,Arial,sans-serif" font-size="16" font-weight="700" text-anchor="end" fill="#202933" />
+<polyline points="581,570 999,570" stroke="#c5cbd0" stroke-width="1" stroke-linejoin="round" fill="none" />
+<text x="594" y="595.0" font-family="Malgun Gothic,Arial,sans-serif" font-size="19" font-weight="400" text-anchor="start" fill="#151a21">seats</text>
+<text x="821" y="592.75" font-family="Malgun Gothic,Arial,sans-serif" font-size="17" font-weight="400" text-anchor="start" fill="#303842">integer</text>
+<text x="987" y="588.5" font-family="Malgun Gothic,Arial,sans-serif" font-size="16" font-weight="700" text-anchor="end" fill="#202933" />
+<polyline points="581,607 999,607" stroke="#c5cbd0" stroke-width="1" stroke-linejoin="round" fill="none" />
+<text x="594" y="632.0" font-family="Malgun Gothic,Arial,sans-serif" font-size="19" font-weight="400" text-anchor="start" fill="#151a21">amount</text>
+<text x="821" y="630.0" font-family="Malgun Gothic,Arial,sans-serif" font-size="17" font-weight="400" text-anchor="start" fill="#303842">bigint</text>
+<text x="987" y="625.5" font-family="Malgun Gothic,Arial,sans-serif" font-size="16" font-weight="700" text-anchor="end" fill="#202933" />
+<polyline points="581,644 999,644" stroke="#c5cbd0" stroke-width="1" stroke-linejoin="round" fill="none" />
+<text x="594" y="669.0" font-family="Malgun Gothic,Arial,sans-serif" font-size="19" font-weight="400" text-anchor="start" fill="#151a21">status</text>
+<text x="821" y="669.0" font-family="Malgun Gothic,Arial,sans-serif" font-size="17" font-weight="400" text-anchor="start" fill="#303842">varchar</text>
+<text x="987" y="662.5" font-family="Malgun Gothic,Arial,sans-serif" font-size="16" font-weight="700" text-anchor="end" fill="#202933" />
+<polyline points="581,681 999,681" stroke="#c5cbd0" stroke-width="1" stroke-linejoin="round" fill="none" />
+<text x="594" y="704.25" font-family="Malgun Gothic,Arial,sans-serif" font-size="19" font-weight="400" text-anchor="start" fill="#151a21">expires_at</text>
+<text x="821" y="703.75" font-family="Malgun Gothic,Arial,sans-serif" font-size="17" font-weight="400" text-anchor="start" fill="#303842">timestamptz</text>
+<text x="987" y="699.5" font-family="Malgun Gothic,Arial,sans-serif" font-size="16" font-weight="700" text-anchor="end" fill="#202933" />
+<polyline points="581,718 999,718" stroke="#c5cbd0" stroke-width="1" stroke-linejoin="round" fill="none" />
+<text x="594" y="741.5" font-family="Malgun Gothic,Arial,sans-serif" font-size="19" font-weight="400" text-anchor="start" fill="#151a21">request_key</text>
+<text x="821" y="743.0" font-family="Malgun Gothic,Arial,sans-serif" font-size="17" font-weight="400" text-anchor="start" fill="#303842">varchar</text>
+<text x="987" y="736.5" font-family="Malgun Gothic,Arial,sans-serif" font-size="16" font-weight="700" text-anchor="end" fill="#202933" />
+<polyline points="581,755 999,755" stroke="#c5cbd0" stroke-width="1" stroke-linejoin="round" fill="none" />
+<text x="594" y="778.5" font-family="Malgun Gothic,Arial,sans-serif" font-size="19" font-weight="400" text-anchor="start" fill="#151a21">current_attempt_id</text>
+<text x="821" y="778.0" font-family="Malgun Gothic,Arial,sans-serif" font-size="17" font-weight="400" text-anchor="start" fill="#303842">bigint</text>
+<text x="987" y="779.25" font-family="Malgun Gothic,Arial,sans-serif" font-size="16" font-weight="700" text-anchor="end" fill="#202933">FK</text>
+<polyline points="1130,442 1550,442 1550,755 1130,755 1130,442" stroke="#202933" stroke-width="2.1" stroke-linejoin="round" fill="none" />
+<text x="1340.0" y="474.5" font-family="Malgun Gothic,Arial,sans-serif" font-size="26" font-weight="700" text-anchor="middle" fill="#151a21">payment_attempt</text>
+<polyline points="1130,496 1550,496" stroke="#39434d" stroke-width="1.8" stroke-linejoin="round" fill="none" />
+<text x="1144" y="521.75" font-family="Malgun Gothic,Arial,sans-serif" font-size="19" font-weight="400" text-anchor="start" fill="#151a21">id</text>
+<text x="1371" y="519.0" font-family="Malgun Gothic,Arial,sans-serif" font-size="17" font-weight="400" text-anchor="start" fill="#303842">bigint</text>
+<text x="1537" y="520.25" font-family="Malgun Gothic,Arial,sans-serif" font-size="16" font-weight="700" text-anchor="end" fill="#202933">PK</text>
+<polyline points="1131,533 1549,533" stroke="#c5cbd0" stroke-width="1" stroke-linejoin="round" fill="none" />
+<text x="1144" y="557.5" font-family="Malgun Gothic,Arial,sans-serif" font-size="19" font-weight="400" text-anchor="start" fill="#151a21">hold_id</text>
+<text x="1371" y="556.0" font-family="Malgun Gothic,Arial,sans-serif" font-size="17" font-weight="400" text-anchor="start" fill="#303842">bigint</text>
+<text x="1537" y="557.25" font-family="Malgun Gothic,Arial,sans-serif" font-size="16" font-weight="700" text-anchor="end" fill="#202933">FK</text>
+<polyline points="1131,570 1549,570" stroke="#c5cbd0" stroke-width="1" stroke-linejoin="round" fill="none" />
+<text x="1144" y="593.5" font-family="Malgun Gothic,Arial,sans-serif" font-size="19" font-weight="400" text-anchor="start" fill="#151a21">request_key</text>
+<text x="1371" y="595.0" font-family="Malgun Gothic,Arial,sans-serif" font-size="17" font-weight="400" text-anchor="start" fill="#303842">varchar</text>
+<text x="1537" y="588.5" font-family="Malgun Gothic,Arial,sans-serif" font-size="16" font-weight="700" text-anchor="end" fill="#202933" />
+<polyline points="1131,607 1549,607" stroke="#c5cbd0" stroke-width="1" stroke-linejoin="round" fill="none" />
+<text x="1144" y="630.5" font-family="Malgun Gothic,Arial,sans-serif" font-size="19" font-weight="400" text-anchor="start" fill="#151a21">pg_idempotency_key</text>
+<text x="1371" y="632.0" font-family="Malgun Gothic,Arial,sans-serif" font-size="17" font-weight="400" text-anchor="start" fill="#303842">varchar</text>
+<text x="1537" y="631.25" font-family="Malgun Gothic,Arial,sans-serif" font-size="16" font-weight="700" text-anchor="end" fill="#202933">UK</text>
+<polyline points="1131,644 1549,644" stroke="#c5cbd0" stroke-width="1" stroke-linejoin="round" fill="none" />
+<text x="1144" y="669.0" font-family="Malgun Gothic,Arial,sans-serif" font-size="19" font-weight="400" text-anchor="start" fill="#151a21">amount</text>
+<text x="1371" y="667.0" font-family="Malgun Gothic,Arial,sans-serif" font-size="17" font-weight="400" text-anchor="start" fill="#303842">bigint</text>
+<text x="1537" y="662.5" font-family="Malgun Gothic,Arial,sans-serif" font-size="16" font-weight="700" text-anchor="end" fill="#202933" />
+<polyline points="1131,681 1549,681" stroke="#c5cbd0" stroke-width="1" stroke-linejoin="round" fill="none" />
+<text x="1144" y="706.0" font-family="Malgun Gothic,Arial,sans-serif" font-size="19" font-weight="400" text-anchor="start" fill="#151a21">status</text>
+<text x="1371" y="706.0" font-family="Malgun Gothic,Arial,sans-serif" font-size="17" font-weight="400" text-anchor="start" fill="#303842">varchar</text>
+<text x="1537" y="699.5" font-family="Malgun Gothic,Arial,sans-serif" font-size="16" font-weight="700" text-anchor="end" fill="#202933" />
+<polyline points="1131,718 1549,718" stroke="#c5cbd0" stroke-width="1" stroke-linejoin="round" fill="none" />
+<text x="1144" y="742.5" font-family="Malgun Gothic,Arial,sans-serif" font-size="19" font-weight="400" text-anchor="start" fill="#151a21">created_at</text>
+<text x="1371" y="740.75" font-family="Malgun Gothic,Arial,sans-serif" font-size="17" font-weight="400" text-anchor="start" fill="#303842">timestamptz</text>
+<text x="1537" y="736.5" font-family="Malgun Gothic,Arial,sans-serif" font-size="16" font-weight="700" text-anchor="end" fill="#202933" />
+<polyline points="450,150 580,150" stroke="#39434d" stroke-width="2" stroke-linejoin="round" fill="none" />
+<text x="515.0" y="134.0" font-family="Malgun Gothic,Arial,sans-serif" font-size="19" font-weight="700" text-anchor="middle" fill="#151a21">보유</text>
+<polyline points="1000,150 1130,150" stroke="#39434d" stroke-width="2" stroke-linejoin="round" fill="none" />
+<text x="1065.0" y="134.0" font-family="Malgun Gothic,Arial,sans-serif" font-size="19" font-weight="700" text-anchor="middle" fill="#151a21">점유 이력</text>
+<polyline points="450,607 580,607" stroke="#39434d" stroke-width="2" stroke-linejoin="round" fill="none" />
+<text x="515.0" y="591.0" font-family="Malgun Gothic,Arial,sans-serif" font-size="19" font-weight="700" text-anchor="middle" fill="#151a21">승인 후 확정</text>
+<polyline points="1000,607 1130,607" stroke="#39434d" stroke-width="2" stroke-linejoin="round" fill="none" />
+<text x="1065.0" y="591.25" font-family="Malgun Gothic,Arial,sans-serif" font-size="19" font-weight="700" text-anchor="middle" fill="#151a21">결제 시도</text>
+<polyline points="240,252 240,336 665,336 665,405" stroke="#39434d" stroke-width="2" stroke-linejoin="round" fill="none" />
+<text x="452" y="321.75" font-family="Malgun Gothic,Arial,sans-serif" font-size="19" font-weight="700" text-anchor="middle" fill="#151a21">선점 대상</text>
+<polyline points="1340,233 1340,336 915,336 915,405" stroke="#39434d" stroke-width="2" stroke-linejoin="round" fill="none" />
+<text x="1127" y="321.0" font-family="Malgun Gothic,Arial,sans-serif" font-size="19" font-weight="700" text-anchor="middle" fill="#151a21">요청 좌석</text>
+<text x="515" y="177" font-family="Malgun Gothic,Arial,sans-serif" font-size="21" font-weight="700" text-anchor="middle" fill="#151a21">1:M</text><polyline points="569,145 579,150 569,155" stroke="#39434d" stroke-width="2" fill="none" /><text x="1065" y="177" font-family="Malgun Gothic,Arial,sans-serif" font-size="21" font-weight="700" text-anchor="middle" fill="#151a21">1:M</text><polyline points="1119,145 1129,150 1119,155" stroke="#39434d" stroke-width="2" fill="none" /><text x="515" y="635" font-family="Malgun Gothic,Arial,sans-serif" font-size="21" font-weight="700" text-anchor="middle" fill="#151a21">1:1</text><polyline points="461,612 451,607 461,602" stroke="#39434d" stroke-width="2" fill="none" /><text x="1065" y="635" font-family="Malgun Gothic,Arial,sans-serif" font-size="21" font-weight="700" text-anchor="middle" fill="#151a21">1:M</text><polyline points="1119,602 1129,607 1119,612" stroke="#39434d" stroke-width="2" fill="none" /><text x="452" y="365" font-family="Malgun Gothic,Arial,sans-serif" font-size="21" font-weight="700" text-anchor="middle" fill="#151a21">1:M</text><polyline points="670,394 665,404 660,394" stroke="#39434d" stroke-width="2" fill="none" /><text x="1127" y="365" font-family="Malgun Gothic,Arial,sans-serif" font-size="21" font-weight="700" text-anchor="middle" fill="#151a21">1:M</text><polyline points="1335,244 1340,234 1345,244" stroke="#39434d" stroke-width="2" fill="none" /></svg>

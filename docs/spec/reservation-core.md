@@ -1,8 +1,7 @@
 # 예매 코어 명세
 
-- 상태: 13단계(좌석 지정, ADR 0013)의 구현 기준. 1차와 6~12단계의 규칙 가운데 결제, 만료, 복구, 모의 PG는 그대로다. 수량 재고와 선점 생성의 세 방식(비관적 락, 조건부 UPDATE, Redis)의 규칙은 `v1-quantity` tag 시점의 이 문서에 있다. 13-1부터 13-6까지는 이 문서가 코드보다 앞선다([로드맵](../roadmap.md) 13단계)
+- 상태: 13단계(좌석 지정, ADR 0013)의 구현 기준. 1차와 6~12단계의 규칙 가운데 결제, 만료, 복구, 모의 PG는 그대로다. 수량 재고와 선점 생성의 세 방식(비관적 락, 조건부 UPDATE, Redis)의 규칙은 `v1-quantity` tag 시점의 이 문서에 있다.
 - 날짜: 2026-11-30
-- 결정의 이유: [0001](../adr/0001-project-scope.md), [0002](../adr/0002-seat-release-and-deadline-policy.md), [0003](../adr/0003-state-model-and-transition-rules.md), [0004](../adr/0004-tech-stack.md), [0006](../adr/0006-separate-process-mock-pg.md), [0007](../adr/0007-mock-pg-fault-injection.md), [0008](../adr/0008-concurrency-branch-and-measurement.md), [0009](../adr/0009-conditional-update-hold-creation.md), [0010](../adr/0010-redis-seat-stock.md), [0012](../adr/0012-request-processing-model.md), [0013](../adr/0013-seat-assignment.md)
 
 이 문서는 현재 유효한 규칙을 담는다. 구현하면서 규칙이 바뀌면 이 문서를 고치고, 바뀐 이유는 ADR (Architecture Decision Record)에 남긴다.
 
@@ -257,7 +256,7 @@
 
 **형태**
 
-모의 PG의 구현은 둘이고, 둘 다 이 절의 계약을 지킨다. 애플리케이션은 PG 호출 인터페이스로만 접근하고, 설정값으로 둘 가운데 하나를 고른다. 기본값은 가짜 구현이다. HTTP 구현을 더한 이유와 범위는 [ADR 0006](../adr/0006-separate-process-mock-pg.md)에, 장애 주입을 더한 이유는 [ADR 0007](../adr/0007-mock-pg-fault-injection.md)에 있다.
+모의 PG의 구현은 둘이고, 둘 다 이 절의 계약을 지킨다. 애플리케이션은 PG 호출 인터페이스로만 접근하고, 설정값으로 둘 가운데 하나를 고른다. 기본값은 가짜 구현이다.
 
 가짜 구현은 애플리케이션 안에 있다.
 
@@ -477,9 +476,9 @@ M8, M9, M10은 두 구현에 모두 있다. M8과 M9는 장애 설정으로, M10
 - 응답 지연(M7)의 주입
 - 재요청 간격 조절
 
-별도 프로세스 모의 PG와 HTTP 호출 구현은 1차 범위에 없었고 후속에서 다룬다. 그 범위는 [ADR 0006](../adr/0006-separate-process-mock-pg.md)과 [ADR 0007](../adr/0007-mock-pg-fault-injection.md)의 결정을 따른다. 재고 차감 방식 비교와 Redis는 동시성 제어 갈래에서 다룬다([ADR 0008](../adr/0008-concurrency-branch-and-measurement.md)). 8단계는 지금 방식을 재기만 하고 이 명세의 규칙을 바꾸지 않는다. Redis 방식의 범위는 [ADR 0010](../adr/0010-redis-seat-stock.md)의 결정이었다. 세 방식의 구현과 그 규칙은 `v1-quantity` tag에 있다. 위 목록의 항목은 후속에서도 범위 밖이다([ADR 0005](../adr/0005-follow-up-branch-order.md), 0007, 0008의 미정).
+별도 프로세스 모의 PG와 HTTP 호출 구현은 1차 범위에 없었고 후속에서 다룬다. 재고 차감 방식 비교와 Redis는 동시성 제어 갈래에서 다룬다. 8단계는 지금 방식을 재기만 하고 이 명세의 규칙을 바꾸지 않는다. 세 방식의 구현과 그 규칙은 `v1-quantity` tag에 있다. 위 목록의 항목은 후속에서도 범위 밖이다.
 
-좌석 지정과 좌석 등급은 1차 범위에 없었고 13단계에서 넣었다([ADR 0013](../adr/0013-seat-assignment.md)). 13단계부터 이 명세는 좌석 지정과 DB 한 방식만 담는다. 서버 자동 배정, 확정 전 선점의 목록 조회, Redis 좌석 버전, 구간별 재고, 할인과 가격 변경 이력은 범위 밖이다(ADR 0013의 미정).
+좌석 지정과 좌석 등급은 1차 범위에 없었고 13단계에서 넣었다. 13단계부터 이 명세는 좌석 지정과 DB 한 방식만 담는다. 서버 자동 배정, 확정 전 선점의 목록 조회, Redis 좌석 버전, 구간별 재고, 할인과 가격 변경 이력은 범위 밖이다(ADR 0013의 미정).
 
 ## 15. 미정
 

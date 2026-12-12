@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1190" height="395" viewBox="0 0 1190 395"><rect width="100%" height="100%" fill="white"/>
+<polyline points="164,160 364,160 364,236 164,236 164,160" fill="none" stroke="#1b2024" stroke-width="2" stroke-linejoin="round"/>
+<text x="264" y="192.0" fill="#1b2024" font-family="Malgun Gothic,Arial,sans-serif" font-size="21" font-weight="700" text-anchor="middle">결과 대기</text>
+<text x="264" y="221.25" fill="#1b2024" font-family="Malgun Gothic,Arial,sans-serif" font-size="17" font-weight="400" text-anchor="middle">PENDING</text>
+<polyline points="562,160 762,160 762,236 562,236 562,160" fill="none" stroke="#1b2024" stroke-width="2" stroke-linejoin="round"/>
+<text x="662" y="192.0" fill="#1b2024" font-family="Malgun Gothic,Arial,sans-serif" font-size="21" font-weight="700" text-anchor="middle">결과 불명</text>
+<text x="662" y="221.25" fill="#1b2024" font-family="Malgun Gothic,Arial,sans-serif" font-size="17" font-weight="400" text-anchor="middle">UNKNOWN</text>
+<polyline points="958,45 1158,45 1158,121 958,121 958,45" fill="none" stroke="#1b2024" stroke-width="2" stroke-linejoin="round"/>
+<text x="1058" y="77.0" fill="#1b2024" font-family="Malgun Gothic,Arial,sans-serif" font-size="21" font-weight="700" text-anchor="middle">승인 성공</text>
+<text x="1058" y="106.25" fill="#1b2024" font-family="Malgun Gothic,Arial,sans-serif" font-size="17" font-weight="400" text-anchor="middle">SUCCEEDED</text>
+<polyline points="958,281 1158,281 1158,357 958,357 958,281" fill="none" stroke="#1b2024" stroke-width="2" stroke-linejoin="round"/>
+<text x="1058" y="313.0" fill="#1b2024" font-family="Malgun Gothic,Arial,sans-serif" font-size="21" font-weight="700" text-anchor="middle">결제 실패</text>
+<text x="1058" y="342.25" fill="#1b2024" font-family="Malgun Gothic,Arial,sans-serif" font-size="17" font-weight="400" text-anchor="middle">FAILED</text>
+<circle cx="22" cy="198" r="5" fill="#1b2024"/>
+<polyline points="27,198 163,198" fill="none" stroke="#1b2024" stroke-width="2" stroke-linejoin="round"/>
+<polyline points="153.0,193.0 163,198 153.0,203.0" fill="none" stroke="#1b2024" stroke-width="2" stroke-linejoin="round"/>
+<text x="93" y="181.0" fill="#1b2024" font-family="Malgun Gothic,Arial,sans-serif" font-size="18" font-weight="400" text-anchor="middle">결제 시도 저장</text>
+<polyline points="264,159 264,68 957,68" fill="none" stroke="#1b2024" stroke-width="2" stroke-linejoin="round"/>
+<polyline points="947.0,63.0 957,68 947.0,73.0" fill="none" stroke="#1b2024" stroke-width="2" stroke-linejoin="round"/>
+<text x="603" y="52.0" fill="#1b2024" font-family="Malgun Gothic,Arial,sans-serif" font-size="18" font-weight="400" text-anchor="middle">승인 확인</text>
+<polyline points="264,237 264,336 957,336" fill="none" stroke="#1b2024" stroke-width="2" stroke-linejoin="round"/>
+<polyline points="947.0,331.0 957,336 947.0,341.0" fill="none" stroke="#1b2024" stroke-width="2" stroke-linejoin="round"/>
+<text x="603" y="366.0" fill="#1b2024" font-family="Malgun Gothic,Arial,sans-serif" font-size="18" font-weight="400" text-anchor="middle">실패 확정</text>
+<polyline points="365,198 561,198" fill="none" stroke="#1b2024" stroke-width="2" stroke-linejoin="round"/>
+<polyline points="551.0,193.0 561,198 551.0,203.0" fill="none" stroke="#1b2024" stroke-width="2" stroke-linejoin="round"/>
+<text x="463" y="181.0" fill="#1b2024" font-family="Malgun Gothic,Arial,sans-serif" font-size="18" font-weight="400" text-anchor="middle">타임아웃·결과 불명</text>
+<polyline points="763,180 806,180 806,106 957,106" fill="none" stroke="#1b2024" stroke-width="2" stroke-linejoin="round"/>
+<polyline points="947.0,101.0 957,106 947.0,111.0" fill="none" stroke="#1b2024" stroke-width="2" stroke-linejoin="round"/>
+<text x="881" y="94.0" fill="#1b2024" font-family="Malgun Gothic,Arial,sans-serif" font-size="18" font-weight="400" text-anchor="middle">승인 확인</text>
+<polyline points="763,216 806,216 806,300 957,300" fill="none" stroke="#1b2024" stroke-width="2" stroke-linejoin="round"/>
+<polyline points="947.0,295.0 957,300 947.0,305.0" fill="none" stroke="#1b2024" stroke-width="2" stroke-linejoin="round"/>
+<text x="881" y="287.0" fill="#1b2024" font-family="Malgun Gothic,Arial,sans-serif" font-size="18" font-weight="400" text-anchor="middle">실패 확정</text>
+</svg>

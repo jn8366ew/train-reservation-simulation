@@ -4,9 +4,9 @@
 
 - 상태: 확정
 - 날짜: 2026-12-06
-- 기준: [ADR 0011](../adr/0011-process-kill.md)의 "범위", "장치", "기대", "감수한 것", "완료 기준", [ADR 0010](../adr/0010-redis-seat-stock.md)의 "묶인 확보"와 재구성, [명세](../spec/reservation-core.md) 12절 "장애 지점"
+- 기준: [명세](../spec/reservation-core.md) 12절 "장애 지점"
 
-이 확인은 테스트가 아니라 절차다([작업 규칙](../../CLAUDE.md) 6절). 묶음 스크립트 둘(`bundle-b.sh`, `bundle-c.sh`)과 기록 폴더(`bundle-b/`, `bundle-c/`)는 `docs/review-notes/11-process-kill/`에 있고 커밋하지 않는다. 소유자가 묶음을 돌렸고 Claude Code가 판독했다. 외부 검토자가 묶음 출력, DB·Redis 상태 파일, B의 재기동 SQL 로그, C의 재구성 출력을 대조해 두 지점 모두 "기대대로"로 판정했다. 이 문서의 시각은 Windows 시계의 한국 시각(+09:00)이다. DB의 시각 값은 UTC로 저장되어 있어 9시간을 더해 읽는다.
+이 확인은 테스트가 아니라 절차다. 묶음 스크립트 둘(`bundle-b.sh`, `bundle-c.sh`)과 기록 폴더(`bundle-b/`, `bundle-c/`)는 `docs/review-notes/11-process-kill/`에 있고 커밋하지 않는다. 소유자가 묶음을 돌렸고 Claude Code가 판독했다. 외부 검토자가 묶음 출력, DB·Redis 상태 파일, B의 재기동 SQL 로그, C의 재구성 출력을 대조해 두 지점 모두 "기대대로"로 판정했다. 이 문서의 시각은 Windows 시계의 한국 시각(+09:00)이다. DB의 시각 값은 UTC로 저장되어 있어 9시간을 더해 읽는다.
 
 ## 1. 질문
 

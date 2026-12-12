@@ -39,5 +39,52 @@ out/
 ### Kotlin ###
 .kotlin
 
-### 검토자에게 넘기는 작업 자료(커밋하지 않는다) ###
+### 내부 작업 문서 ###
+/docs/adr/
+/docs/roadmap.md
 /docs/review-notes/
+/CLAUDE.md
+
+### Claude Code 로컬 설정과 작업 파일 ###
+/.claude/settings.local.json
+/.claude/scheduled_tasks.*
+/.claude/worktrees/
+/.claude/checkpoints/
+
+### JVM 진단 파일 ###
+hs_err_pid*.log
+replay_pid*.log
+*.hprof
+*.jfr
+
+### 로컬 환경 설정 ###
+.env
+.env.*
+!.env.example
+*.local.yaml
+*.local.yml
+
+### 인증서, 키, 자격 증명 ###
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.truststore
+credentials*.json
+secrets*.yaml
+secrets*.yml
+
+### 로그 ###
+*.log
+logs/
+
+### 운영체제와 편집기 임시 파일 ###
+Thumbs.db
+desktop.ini
+.DS_Store
+*.orig
+*.rej
+*.swp
+*~

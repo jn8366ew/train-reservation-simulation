@@ -4,13 +4,13 @@
 
 - 상태: 완료
 - 날짜: 2026-12-03
-- 기준: [ADR 0008](../adr/0008-concurrency-branch-and-measurement.md)의 "갈래의 목표"와 "8단계의 측정", [명세](../spec/reservation-core.md) 8절, 16절
+- 기준: [명세](../spec/reservation-core.md) 8절, 16절
 
 1~6절은 측정 전에 정한 값이다. 측정 중에 바꾸지 않는다. 바꿔야 하면 멈추고 이 문서를 먼저 고친다. 7절은 8-1의 시험 실행 기록이고 결과로 쓰지 않는다. 8~9절은 8-2의 결과와 해석이다.
 
 이 문서는 지금 방식(비관적 락)의 8단계 기록으로 닫는다(ADR 0009). 9단계의 두 방식 비교는 [실험 6](06-conditional-update-hold-creation.md)에 있다.
 
-이 측정은 테스트가 아니라 절차다([작업 규칙](../../CLAUDE.md) 6절). 스크립트는 [`perf/`](../../perf)에 있다.
+이 측정은 테스트가 아니라 절차다. 스크립트는 [`perf/`](../../perf)에 있다.
 
 ## 1. 질문
 
@@ -216,7 +216,7 @@ docker run -d --name perf-pg \
 docker exec perf-pg psql -U perf -d perf -Atc "select name, setting from pg_settings where name in ('fsync','synchronous_commit')"
 ```
 
-- 볼륨 이름은 `perf-pg-data`다. 컨테이너를 지울 때는 `docker rm -f perf-pg`로 지우고 `-v`는 쓰지 않는다. 볼륨은 지우지 않는다([작업 규칙](../../CLAUDE.md) 9절).
+- 볼륨 이름은 `perf-pg-data`다. 컨테이너를 지울 때는 `docker rm -f perf-pg`로 지우고 `-v`는 쓰지 않는다. 볼륨은 지우지 않는다.
 - 왕복 횟수를 다시 셀 때만 마지막 줄을 `postgres:18 -c log_statement=all`로 바꿔 만들고, 센 뒤 위 명령으로 다시 만든다.
 
 ### 애플리케이션

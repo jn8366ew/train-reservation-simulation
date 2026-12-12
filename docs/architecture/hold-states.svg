@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1190" height="400" viewBox="0 0 1190 400"><rect width="100%" height="100%" fill="white" />
+<polyline points="38,110 238,110 238,186 38,186 38,110" fill="none" stroke="#1b2024" stroke-width="2" stroke-linejoin="round" />
+<text x="138" y="142.0" fill="#1b2024" font-family="Malgun Gothic,Arial,sans-serif" font-size="21" font-weight="700" text-anchor="middle">선점 중</text>
+<text x="138" y="171.25" fill="#1b2024" font-family="Malgun Gothic,Arial,sans-serif" font-size="17" font-weight="400" text-anchor="middle">ACTIVE</text>
+<polyline points="520,110 720,110 720,186 520,186 520,110" fill="none" stroke="#1b2024" stroke-width="2" stroke-linejoin="round" />
+<text x="620" y="142.0" fill="#1b2024" font-family="Malgun Gothic,Arial,sans-serif" font-size="21" font-weight="700" text-anchor="middle">결제 중</text>
+<text x="620" y="171.25" fill="#1b2024" font-family="Malgun Gothic,Arial,sans-serif" font-size="17" font-weight="400" text-anchor="middle">PAYING</text>
+<polyline points="955,110 1155,110 1155,186 955,186 955,110" fill="none" stroke="#1b2024" stroke-width="2" stroke-linejoin="round" />
+<text x="1055" y="142.0" fill="#1b2024" font-family="Malgun Gothic,Arial,sans-serif" font-size="21" font-weight="700" text-anchor="middle">예매 확정</text>
+<text x="1055" y="171.25" fill="#1b2024" font-family="Malgun Gothic,Arial,sans-serif" font-size="17" font-weight="400" text-anchor="middle">CONFIRMED</text>
+<polyline points="38,303 238,303 238,379 38,379 38,303" fill="none" stroke="#1b2024" stroke-width="2" stroke-linejoin="round" />
+<text x="138" y="335.25" fill="#1b2024" font-family="Malgun Gothic,Arial,sans-serif" font-size="21" font-weight="700" text-anchor="middle">취소</text>
+<text x="138" y="364.25" fill="#1b2024" font-family="Malgun Gothic,Arial,sans-serif" font-size="17" font-weight="400" text-anchor="middle">CANCELLED</text>
+<polyline points="380,303 580,303 580,379 380,379 380,303" fill="none" stroke="#1b2024" stroke-width="2" stroke-linejoin="round" />
+<text x="480" y="334.75" fill="#1b2024" font-family="Malgun Gothic,Arial,sans-serif" font-size="21" font-weight="700" text-anchor="middle">만료</text>
+<text x="480" y="364.25" fill="#1b2024" font-family="Malgun Gothic,Arial,sans-serif" font-size="17" font-weight="400" text-anchor="middle">EXPIRED</text>
+<circle cx="84" cy="33" r="5" fill="#1b2024" />
+<polyline points="84,38 84,109" fill="none" stroke="#1b2024" stroke-width="2" stroke-linejoin="round" />
+<polyline points="89.0,99.0 84,109 79.0,99.0" fill="none" stroke="#1b2024" stroke-width="2" stroke-linejoin="round" />
+<text x="84" y="20" fill="#1b2024" font-family="Malgun Gothic,Arial,sans-serif" font-size="18" font-weight="400" text-anchor="middle">좌석 전체 확보</text>
+<polyline points="239,148 519,148" fill="none" stroke="#1b2024" stroke-width="2" stroke-linejoin="round" />
+<polyline points="509.0,143.0 519,148 509.0,153.0" fill="none" stroke="#1b2024" stroke-width="2" stroke-linejoin="round" />
+<text x="379" y="132.0" fill="#1b2024" font-family="Malgun Gothic,Arial,sans-serif" font-size="18" font-weight="400" text-anchor="middle">만료 전 결제 시작</text>
+<polyline points="625,109 625,49 196,49 196,109" fill="none" stroke="#1b2024" stroke-width="2" stroke-linejoin="round" />
+<polyline points="201.0,99.0 196,109 191.0,99.0" fill="none" stroke="#1b2024" stroke-width="2" stroke-linejoin="round" />
+<text x="410" y="34.0" fill="#1b2024" font-family="Malgun Gothic,Arial,sans-serif" font-size="18" font-weight="400" text-anchor="middle">만료 전 결제 실패 확정</text>
+<polyline points="721,148 954,148" fill="none" stroke="#1b2024" stroke-width="2" stroke-linejoin="round" />
+<polyline points="944.0,143.0 954,148 944.0,153.0" fill="none" stroke="#1b2024" stroke-width="2" stroke-linejoin="round" />
+<text x="838" y="132.0" fill="#1b2024" font-family="Malgun Gothic,Arial,sans-serif" font-size="18" font-weight="400" text-anchor="middle">승인 확인</text>
+<polyline points="102,187 102,302" fill="none" stroke="#1b2024" stroke-width="2" stroke-linejoin="round" />
+<polyline points="107.0,292.0 102,302 97.0,292.0" fill="none" stroke="#1b2024" stroke-width="2" stroke-linejoin="round" />
+<text x="161" y="249.0" fill="#1b2024" font-family="Malgun Gothic,Arial,sans-serif" font-size="18" font-weight="400" text-anchor="middle">구매자 취소</text>
+<polyline points="218,187 218,243 455,243 455,302" fill="none" stroke="#1b2024" stroke-width="2" stroke-linejoin="round" />
+<polyline points="460.0,292.0 455,302 450.0,292.0" fill="none" stroke="#1b2024" stroke-width="2" stroke-linejoin="round" />
+<text x="341" y="229.0" fill="#1b2024" font-family="Malgun Gothic,Arial,sans-serif" font-size="18" font-weight="400" text-anchor="middle">선점 기한 만료</text>
+<polyline points="640,187 640,341 581,341" fill="none" stroke="#1b2024" stroke-width="2" stroke-linejoin="round" />
+<polyline points="591.0,346.0 581,341 591.0,336.0" fill="none" stroke="#1b2024" stroke-width="2" stroke-linejoin="round" />
+<text x="790" y="267.0" fill="#1b2024" font-family="Malgun Gothic,Arial,sans-serif" font-size="18" font-weight="400" text-anchor="middle">만료 시각 도달 후 결제 실패 확정</text>
+</svg>

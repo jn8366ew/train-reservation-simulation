@@ -212,7 +212,7 @@ flowchart LR
 
 결제 실패가 확정되면 기한 전에는 선점을 `ACTIVE`로 되돌려 다시 결제할 수 있게 하고, 기한이 지났으면 `EXPIRED`로 바꾸고 좌석을 반환한다. 결과가 불명확하면 `PAYING`을 유지한다.
 
-선점 취소, 만료, 결제 결과 반영은 모두 선점 행을 먼저 잠근다. 좌석을 반환해야 할 때는 `SeatStock.release`를 호출하므로 재고 관리 방식이 달라져도 같은 상태 전이 규칙을 사용한다.
+선점 취소, 만료, 결제 결과 반영은 모두 선점 행을 먼저 잠근다. 좌석을 반환할지는 상태 전이 규칙이 정하고, 실제 반환은 재고 관리 방식별 구현이 맡는다. 초기 버전은 `SeatStock.release`를, 현재 버전은 `HoldSeatRepository.release`를 호출한다. 그래서 재고 관리 방식이 달라져도 같은 상태 전이 규칙을 사용한다.
 
 | 재고 관리 방식 | 선점 행을 잠근 뒤의 반환 순서 |
 |---|---|
@@ -275,3 +275,66 @@ PG를 호출하기 전에 결제 시도와 멱등 키를 저장한다. 응답을
 같은 멱등 키로 재요청하면 중복 결제를 막고, 좌석을 유지하면 이중 판매를 막을 수 있다. 다만 PG 장애가 길어지면 실제로는 결제가 승인되지 않은 좌석도 결과를 확인할 때까지 판매할 수 없다. 따라서 재확인 주기와 장기간 결과를 확인하지 못한 결제의 처리 기준을 정해야 한다.
 
 [트랜잭션 경계와 결제 장애 복구](docs/experiments/README.md#33-트랜잭션-경계와-결제-장애-복구)
+
+## 5. 실행 방법
+
+### 준비
+
+- JDK 25와 Docker가 필요하다. 테스트와 로컬 실행은 Testcontainers로 PostgreSQL 컨테이너를 띄운다.
+- 저장소에는 Gradle 모듈이 둘 있다. 루트는 예약 서버, `mock-pg/`는 별도 프로세스로 띄우는 가상 결제 게이트웨이다.
+- 아래 명령은 Git Bash 기준이다. PowerShell에서는 `./gradlew` 대신 `.\gradlew.bat`을 쓴다.
+
+### 빌드와 테스트
+
+```bash
+./gradlew build          # 두 모듈의 컴파일, ktlint 검사, 전체 테스트
+./gradlew test           # 전체 테스트
+./gradlew :ktlintCheck   # 코드 스타일 검사만
+```
+
+예약 서버의 테스트는 실행 전에 모의 PG 실행 파일을 만들고, PG 계약 테스트는 그 파일을 `eclipse-temurin:25-jre` 컨테이너에서 띄운다. 처음 실행할 때 이미지를 내려받는다.
+
+테스트 일부만 실행할 때는 패키지나 테스트 종류로 고른다. 앞의 `:`는 루트 모듈만 고른다.
+
+```bash
+./gradlew :test --tests "com.example.trainreservation.hold.*"   # 선점 기능
+./gradlew :test --tests "*.concurrency.*"                       # 스레드로 동시에 실행하는 테스트
+./gradlew :test --tests "com.example.trainreservation.payment.contract.*"   # PG 호출 계약
+```
+
+테스트 배치와 종류별 실행 전제는 [테스트 안내](docs/testing/testing.md)에 있다.
+
+### 로컬 실행
+
+```bash
+./gradlew :bootTestRun
+```
+
+PostgreSQL 컨테이너를 띄우고 열차 두 대(각 좌석 1,000석)를 넣은 뒤 8080 포트로 시작한다. 로그의 `초기 열차: 경부선 id=…, 호남선 id=…` 줄에서 열차 id를 확인한다. 포트가 이미 쓰이고 있으면 `./gradlew :bootTestRun --args=--server.port=8081`처럼 포트를 바꾼다. `bootRun`은 DB 주소 설정이 없어 시작하지 못한다.
+
+기본 설정은 서버 내부의 가짜 PG(`payment.gateway=fake`)와 동기 결제 처리(`payment.start-model=blocking`)다.
+
+| 요청 | 경로 | 헤더 |
+|---|---|---|
+| 잔여 좌석 수 | `GET /trains/{id}` | |
+| 좌석 조회 | `GET /trains/{id}/seats` | |
+| 좌석 선점 | `POST /trains/{id}/holds`, 본문 `{"seats":["A1","A2"]}` | `X-User-Id`, `Idempotency-Key` |
+| 선점 조회 | `GET /holds/{id}` | `X-User-Id` |
+| 선점 취소 | `POST /holds/{id}/cancel` | `X-User-Id` |
+| 결제 시작 | `POST /holds/{id}/payments` | `X-User-Id`, `Idempotency-Key` |
+| 내 예약 | `GET /reservations` | `X-User-Id` |
+
+요청과 응답의 규칙은 [명세 16절](docs/spec/reservation-core.md#16-http-인터페이스)에, 패키지 구조와 트랜잭션 경계는 [아키텍처](docs/architecture/architecture.md)에, 코드 작성 기준은 [코드 규칙](docs/architecture/conventions.md)에 있다.
+
+### 로그
+
+실제로 실행된 SQL은 다음 로거를 `debug`로 올려 확인한다.
+
+- `org.hibernate.SQL`: JPA 저장소의 문장(선점·결제 시도·예약의 조회와 저장, 선점 행 잠금)
+- `org.springframework.jdbc.core.JdbcTemplate`: SQL로 직접 쓴 문장(좌석 연결의 삽입과 반환, 좌석 조회)
+
+```bash
+./gradlew :bootTestRun --args="--logging.level.org.hibernate.SQL=debug --logging.level.org.springframework.jdbc.core.JdbcTemplate=debug"
+```
+
+결제 결과를 해석하지 못한 경우의 오류 로그는 `com.example.trainreservation.payment.service.PaymentCommandService` 로거로 남는다. coroutine 처리 방식에서 단계별 실행 스레드를 보려면 `com.example.trainreservation.payment.service.CoroutinePaymentService`를 `debug`로 올린다.

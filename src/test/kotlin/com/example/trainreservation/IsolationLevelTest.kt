@@ -1,6 +1,7 @@
 package com.example.trainreservation
 
-import com.example.trainreservation.support.TestClockConfiguration
+import com.example.trainreservation.support.clock.TestClockConfiguration
+import com.example.trainreservation.support.container.TestcontainersConfiguration
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
@@ -16,18 +17,18 @@ import kotlin.test.assertEquals
 @SpringBootTest
 class IsolationLevelTest {
 
-	@Autowired
-	lateinit var transactionManager: PlatformTransactionManager
+    @Autowired
+    lateinit var transactionManager: PlatformTransactionManager
 
-	@Autowired
-	lateinit var jdbc: JdbcTemplate
+    @Autowired
+    lateinit var jdbc: JdbcTemplate
 
-	@Test
-	fun `명세 8절 격리 수준 - 애플리케이션의 트랜잭션은 READ COMMITTED다`() {
-		val isolation = TransactionTemplate(transactionManager).execute {
-			jdbc.queryForObject("select current_setting('transaction_isolation')", String::class.java)
-		}
+    @Test
+    fun `명세 8절 격리 수준 - 애플리케이션의 트랜잭션은 READ COMMITTED다`() {
+        val isolation = TransactionTemplate(transactionManager).execute {
+            jdbc.queryForObject("select current_setting('transaction_isolation')", String::class.java)
+        }
 
-		assertEquals("read committed", isolation)
-	}
+        assertEquals("read committed", isolation)
+    }
 }

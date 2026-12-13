@@ -9,5 +9,5 @@ import org.springframework.boot.runApplication
 class TrainReservationSpringApplication
 
 fun main(args: Array<String>) {
-	runApplication<TrainReservationSpringApplication>(*args)
+    runApplication<TrainReservationSpringApplication>(*args)
 }

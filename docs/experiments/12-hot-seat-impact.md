@@ -199,7 +199,7 @@ DB 보호 장치는 보존 대상 DB(`perf`, `seat_obs`)에 SQL을 보내 확인
 - **집계 도구의 실패**: `window.awk`, 표본 집계(`hikari_lines`, `sample.awk`), `judge.awk`는 gawk 종료 코드와 정상 결과 줄을 본다(측정 창은 결과 한 줄, 표본은 마지막 줄 `SAMPLE` 하나와 본 실행 구간의 pg 표본·HikariCP stats 줄이 1 이상, 판정은 마지막 줄 `JUDGE mode=<묶음>` 하나). 어긋나면 집계 불가로 멈추고 `completed: yes`를 쓰지 않는다.
 - **대조식**: 집단마다 "반복 시작 = 요청 시작 + 예정 초과로 끝낸 반복", "요청 시작 = 201 + 409 SEAT_TAKEN + 400 INVALID_SEATS + 그 밖"이 맞아야 한다. 맞지 않거나 스크립트 예외로 끝난 반복이 있으면 집계 불가(즉시 중단)다.
 - **가상 사용자**: 일반 집단은 미리 100, 최대 1,000(초당 15회 × 요청 타임아웃 60초 = 900보다 크게). 인기·대조 집단은 미리 만드는 수 = 최대 = 2,000(실험 7에서 초당 1,000회를 버리지 않고 보낸 값). 상한에 닿으면 버려진 반복으로 나타난다. 일반 집단의 버려진 반복은 결과, 인기·대조 집단의 것은 요청 시작 ≠ 예정이라 조건 미달이다.
-- **표본 수집기**: 1차의 `sampler_pg`와 `hikari_lines`(`git show v1-quantity:perf/run-all.sh`)를 `run.sh`에 옮겼다. 다른 점은 DB가 `seat_hot`이고 `datname`으로도 고른다는 것뿐이다. 표본용 실행만 애플리케이션을 HikariPool debug 로그와 정리 작업 주기 1초로 띄운다. 초별 집계는 `sample.awk`가 본 실행 구간에서 낸다.
+- **표본 수집기**: 1차의 `sampler_pg`와 `hikari_lines`(`git show v1-quantity-public:perf/run-all.sh`)를 `run.sh`에 옮겼다. 다른 점은 DB가 `seat_hot`이고 `datname`으로도 고른다는 것뿐이다. 표본용 실행만 애플리케이션을 HikariPool debug 로그와 정리 작업 주기 1초로 띄운다. 초별 집계는 `sample.awk`가 본 실행 구간에서 낸다.
 - **판정**: 묶음이 끝나면 `judge.awk`가 3.3(L 제안), 5.2(판정), 5.3(대조 해석)을 낸다. 결론 문장(5.4)은 사람이 고른다. 탐색에 이상이 있었는지는 `judgment.txt`의 `explore_anomaly`에 있다.
 
 ### 4.4 짧은 시험

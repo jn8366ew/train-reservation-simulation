@@ -42,6 +42,7 @@ out/
 ### 내부 작업 문서 ###
 /docs/adr/
 /docs/roadmap.md
+/docs/experiments/
 /docs/review-notes/
 /CLAUDE.md
 

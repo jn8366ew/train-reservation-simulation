@@ -40,6 +40,7 @@ out/
 .kotlin
 
 ### 내부 작업 문서 ###
+/refactoring/
 /docs/adr/
 /docs/roadmap.md
 /docs/review-notes/
